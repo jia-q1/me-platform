@@ -4,59 +4,87 @@
 # add that spelling to `aliases` here and run the pipeline again. Never fix the Excel
 # file itself: the same spelling will come back in next month's version.
 #
-# iso3 is the standard 3-letter country code, used later for the map.
+#   iso3      the standard 3-letter country code
+#   region    the UNDP regional bureau, as used by the app's region filter
+#   position  [latitude, longitude] roughly at the centre of the country, for the map
 
 [countries."Afghanistan"]
 iso3 = "AFG"
+region = "Asia and the Pacific"
+position = [33.9, 67.7]
 aliases = ["AFG", "Aghanistan"]
 
 [countries."DRC"]
 iso3 = "COD"
+region = "Africa"
+position = [-2.9, 23.7]
 aliases = ["Democratic Republic of the Congo"]
 
 [countries."Iraq"]
 iso3 = "IRQ"
+region = "Arab States"
+position = [33.2, 43.7]
 aliases = []
 
 [countries."Lebanon"]
 iso3 = "LBN"
+region = "Arab States"
+position = [33.9, 35.9]
 aliases = []
 
 [countries."Libya"]
 iso3 = "LBY"
+region = "Arab States"
+position = [26.3, 17.2]
 aliases = []
 
 [countries."Myanmar"]
 iso3 = "MMR"
+region = "Asia and the Pacific"
+position = [21.9, 95.9]
 aliases = ["MYA"]
 
 # PAPP = UNDP Programme of Assistance to the Palestinian People
 [countries."PAPP (Gaza)"]
 iso3 = "PSE"
+region = "Arab States"
+position = [31.4, 34.4]
 aliases = ["PAPP-Gaza", "PAPP", "Gaza"]
 
 [countries."Somalia"]
 iso3 = "SOM"
+region = "Arab States"
+position = [5.2, 46.2]
 aliases = []
 
 [countries."South Sudan"]
 iso3 = "SSD"
+region = "Africa"
+position = [7.9, 30.2]
 aliases = ["SSD"]
 
 [countries."Sudan"]
 iso3 = "SDN"
+region = "Arab States"
+position = [15.5, 30.2]
 aliases = ["SUD"]
 
 [countries."Syria"]
 iso3 = "SYR"
+region = "Arab States"
+position = [34.8, 38.9]
 aliases = ["SYA"]
 
 [countries."Ukraine"]
 iso3 = "UKR"
+region = "Europe and Central Asia"
+position = [48.4, 31.2]
 aliases = ["UKR"]
 
 [countries."Yemen"]
 iso3 = "YEM"
+region = "Arab States"
+position = [15.6, 48.0]
 aliases = []
 
 

@@ -1,21 +1,26 @@
 /**
  * Data model for the M&E platform.
  *
- * These types are the contract between the UI and the data pipeline. Every screen
- * reads data shaped like this, whether it comes from mock data or the real sources
- * (Quantum, CO results submissions, the master Excel). When the real data arrives,
- * compare it against these types first: any field that doesn't exist yet stays
- * `null` and the UI shows "—" instead of breaking.
+ * These types are the contract between the UI and the data pipeline (pipeline/).
+ * Every screen reads data shaped like this, whether it comes from the sample data or
+ * the real sources. Any field that doesn't exist yet stays `null` and the UI shows "—"
+ * instead of breaking.
+ *
+ * How results are structured (from the project tracker workbooks):
+ *   Project → its own Outputs → project-level Indicators
+ *                             → per country: that country office's own Indicators,
+ *                               each rolling up to one project Indicator (or to none,
+ *                               for those reported under "Others")
  *
  * Money is always in USD (whole dollars). Percentages are 0–100.
  */
 
 export type Id = string;
 
-/** Delivery status of a project or output against its targets. */
+/** Delivery status of a project, output or indicator against its targets. */
 export type ResultStatus = 'on-track' | 'behind' | 'no-data';
 
-/** Whether a country office has submitted its results for the current quarter. */
+/** Whether a country office has submitted its results for the current period. */
 export type SubmissionStatus = 'submitted' | 'late' | 'missing';
 
 /** Whether a reported value has been checked by the M&E focal point. */
@@ -35,14 +40,18 @@ export type FundingType = 'bilateral' | 'multilateral' | 'core';
 /** Time window the user is looking at (the "Period" selector). */
 export type Period = 'quarter' | 'ytd' | 'since-start';
 
+/** A month as YEAR-MONTH, e.g. "2026-04". */
+export type Month = string;
+
 export interface Money {
   budget: number | null;
   expenditure: number | null;
 }
 
 /**
- * People reached. Only female, male and youth are measured at the moment (Mural note).
- * Youth overlaps with female and male, so the three don't add up to the total.
+ * People reached, for the project and country summary panels. Only female, male and
+ * youth are measured. Youth overlaps with female and male, so the three don't add up
+ * to the total.
  */
 export interface Demographics {
   total: number | null;
@@ -52,12 +61,84 @@ export interface Demographics {
 }
 
 /**
- * How a KPI counts beneficiaries:
- * - 'direct-indirect': people, reported as direct and indirect
- * - 'direct-only': people, direct only (indirect is not counted, as opposed to missing)
- * - 'none': not a count of people (e.g. volume of debris cleared)
+ * Direct and indirect figures. The trackers set targets for each separately and report
+ * them in separate columns. They are kept apart rather than added together, because
+ * adding them may double count people. For KPIs that don't count people, only
+ * `direct` is used and `indirect` is null.
  */
-export type BeneficiarySplit = 'direct-indirect' | 'direct-only' | 'none';
+export interface Split {
+  direct: number | null;
+  indirect: number | null;
+}
+
+/**
+ * - 'number':  a count or quantity (people, facilities, tonnes...)
+ * - 'percent': a share, 0–100. Not added up across countries or months.
+ * - 'yes-no':  done or not done (e.g. "Gender responsive conflict analysis completed")
+ */
+export type IndicatorKind = 'number' | 'percent' | 'yes-no';
+
+export type YesNo = 'yes' | 'no' | null;
+
+/** Target and achieved for one group of people (female, male or youth). */
+export interface GroupResult {
+  target: Split;
+  achieved: Split;
+}
+
+/** A labelled sub-row of an indicator: an infrastructure type, a district, or a funding tranche. */
+export interface BreakdownRow {
+  label: string;
+  /** 'funding' = additional funding reported on its own rows (counted in the indicator's totals). */
+  group: 'funding' | 'other';
+  target: Split;
+  achieved: Split;
+}
+
+/** Results reported for one month. */
+export interface MonthPoint {
+  month: Month;
+  direct: number | null;
+  indirect: number | null;
+}
+
+export interface Indicator {
+  id: Id;
+  /** The code as written in the tracker, e.g. "1.1.3". Null when the tracker has none. */
+  code: string | null;
+  /** Global framework (IRRF) reference, e.g. "A.3.2.1(c)". */
+  frameworkRef: string | null;
+  title: string;
+  kind: IndicatorKind;
+  /** e.g. "tonnes", "m²". Null for plain counts. */
+  unit: string | null;
+  /** True when the KPI counts people. Only these have indirect figures and a female/male/youth breakdown. */
+  countsPeople: boolean;
+  baseline: number | null;
+  target: Split;
+  /** Total achieved so far: the sum of the months (for 'percent', the latest value). */
+  achieved: Split;
+  /** Only for kind 'yes-no'. */
+  yesNo: { baseline: YesNo; target: YesNo; achieved: YesNo } | null;
+  /** Female / male / youth. Null for KPIs that don't count people. */
+  disaggregation: { women: GroupResult; men: GroupResult; youth: GroupResult } | null;
+  /** Other sub-rows reported under the indicator. */
+  breakdown: BreakdownRow[];
+  /** Results per month, oldest first. Empty for 'percent' and 'yes-no'. */
+  monthly: MonthPoint[];
+  status: ResultStatus;
+  validation: ValidationStatus;
+}
+
+/**
+ * A country office's own indicator. `code` and `title` are the country's own wording,
+ * which often differs from the project indicator it rolls up to.
+ */
+export interface CountryIndicator extends Indicator {
+  countryId: Id;
+  /** The project indicator this counts towards. Null for indicators that don't roll up ("Others"). */
+  projectIndicatorId: Id | null;
+}
 
 export interface Site {
   id: Id;
@@ -71,6 +152,23 @@ export interface Site {
   peopleReached: number | null;
 }
 
+export interface Contact {
+  name: string;
+  title: string;
+  email: string;
+}
+
+/** A photo from the field, added on the "Update data" page. */
+export interface Photo {
+  id: Id;
+  url: string;
+  caption: string;
+  countryId: Id | null;
+  projectId: Id | null;
+  /** When it was taken, YYYY-MM-DD. */
+  date: string | null;
+}
+
 export interface Risk {
   id: Id;
   title: string;
@@ -78,27 +176,6 @@ export interface Risk {
   owner?: string;
   mitigation?: string;
   nextReview?: string;
-}
-
-export interface Indicator {
-  id: Id;
-  /** e.g. "1.1" */
-  code: string;
-  frameworkRef: string | null;
-  title: string;
-  baseline: number | null;
-  target: number | null;
-  achieved: number | null;
-  status: ResultStatus;
-  validation: ValidationStatus;
-  beneficiarySplit: BeneficiarySplit;
-  /** Parts of `achieved`. Both stay null when beneficiarySplit is 'none'. */
-  direct: number | null;
-  indirect: number | null;
-  /** Null for KPIs that don't count people. */
-  disaggregation: Demographics | null;
-  /** Cumulative achieved value per quarter, oldest first. */
-  trend: (number | null)[];
 }
 
 export interface InfrastructureRow {
@@ -112,38 +189,34 @@ export interface InfrastructureRow {
 export interface OutputCountryResult {
   outputId: Id;
   countryId: Id;
-  achieved: number | null;
-  target: number | null;
   budget: number | null;
   expenditure: number | null;
   status: ResultStatus;
   validation: ValidationStatus;
   /** Quantum output-level project ID. */
   quantumOutputId: string | null;
-  indicators: Indicator[];
+  indicators: CountryIndicator[];
 }
 
+/**
+ * One output of one project. Each project has its own outputs: titles, numbering and
+ * KPIs differ between projects. There is no output-level target; progress is measured
+ * per indicator.
+ */
 export interface Output {
   id: Id;
   projectId: Id;
-  /** 1 = Community infrastructure, 2 = Local economies and livelihoods, 3 = Local capacities for early recovery. */
-  number: number;
+  /** As numbered in the project's results framework. Null for sections such as "Cross-cutting (Gender)". */
+  number: number | null;
   title: string;
   pillar: string;
   status: ResultStatus;
-  /** % of end-of-project target achieved. */
-  achievedPct: number | null;
   budget: number | null;
   expenditure: number | null;
+  /** Project-level indicators. Their figures are the sum of the country indicators that roll up to them. */
   indicators: Indicator[];
   infrastructure: InfrastructureRow[];
   byCountry: OutputCountryResult[];
-}
-
-export interface QuarterPoint {
-  label: string;
-  achieved: number | null;
-  target: number | null;
 }
 
 export interface Project {
@@ -152,6 +225,8 @@ export interface Project {
   quantumId: string | null;
   startYear: number | null;
   endYear: number | null;
+  /** First and last month of the results tracker. */
+  reportingPeriod: { start: Month; end: Month } | null;
   pillar: string;
   status: ResultStatus;
   fundingSourceIds: Id[];
@@ -160,9 +235,9 @@ export interface Project {
   budget: number | null;
   expenditure: number | null;
   nextReportDue: string | null;
-  endOfProjectTarget: number | null;
-  quarterly: QuarterPoint[];
   demographics: Demographics;
+  /** The project's M&E focal point. */
+  focalPoint?: Contact | null;
 }
 
 export interface Country {
@@ -171,6 +246,8 @@ export interface Country {
   region: Region;
   /** ISO 3166-1 alpha-3, once real countries are used. */
   iso3: string | null;
+  /** Where to put the country on a map (roughly its centre). */
+  position: { lat: number; lng: number } | null;
   submission: SubmissionStatus;
   lastSubmittedQuarter: string | null;
   projectIds: Id[];
@@ -217,6 +294,22 @@ export interface AnalyticsTool {
   url: string | null;
 }
 
+/**
+ * Everything at once, as written by the pipeline to data/out/dataset.json.
+ * Analytics tools aren't in the trackers, so the app keeps its own list for now.
+ */
+export interface Dataset {
+  generatedAt: string;
+  portfolio: PortfolioSummary;
+  projects: Project[];
+  outputs: Output[];
+  countries: Country[];
+  sites: Site[];
+  fundingSources: FundingSource[];
+  analyticsTools?: AnalyticsTool[];
+  photos?: Photo[];
+}
+
 export interface PortfolioSummary {
   activeProjects: number;
   countries: number;
@@ -224,7 +317,7 @@ export interface PortfolioSummary {
   expenditure: number | null;
   submissionsReceived: number;
   submissionsExpected: number;
-  focalPoint: { name: string; title: string; email: string };
+  focalPoint: Contact;
   deadlines: { label: string; date: string }[];
   lastRefresh: string | null;
 }

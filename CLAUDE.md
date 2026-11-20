@@ -19,7 +19,23 @@ Results come from three Excel tracker workbooks, one per project, all built on t
 - A 0 in a past month means "not yet achieved". Treat it as a real zero.
 - **Additional funding is reported under one country.** "Sudan (El Obeid)" is extra funding for Sudan, not a separate country. Syria and PAPP-Gaza will get additional funding too. Labels are listed under `[additional_funding]` in `pipeline/config/countries.toml`, and the tidy table keeps them in a `funding` column.
 
-The workbooks hold **results only**: no budget, expenditure, risks or funding data. Each project has its **own outputs and KPIs**, with two levels: the project indicator, and each CO's own indicator under it. Direct and indirect targets are set separately. The app's data model (`types.ts`, the shared `FRAMEWORK` in `mock.ts`) doesn't reflect this yet, and the tidy table isn't connected to the app yet.
+The workbooks hold **results only**: no budget, expenditure, risks or funding data. Each project has its **own outputs and KPIs**, with two levels: the project indicator, and each CO's own indicator under it. Direct and indirect targets are set separately. `types.ts` and the sample data in `mock.ts` follow this shape (Nov 2026).
+
+**Local real-data preview:** the pipeline also writes `data/out/dataset.json` in the `types.ts` shape (`pipeline/build.py`). `npm run dev:data` (Vite mode `localdata`) serves that file at `/local-data/dataset.json` through a dev-only middleware in `vite.config.ts`, and `api.ts` reads it. The production build never contains it. `npm run dev` and Vercel use the sample data. The owner wants this **local only for now: don't commit or push without asking.** The "on track", "submitted" and validation rules in `build.py` are provisional.
+
+## Sign-in (Nov 2026)
+One shared username and password for the whole site, checked on the server. Nothing is sent before sign-in. The logic is in `server/auth.ts`. On Vercel it runs from `middleware.ts` (Vercel Routing Middleware, uses `@vercel/functions`). Locally, `loginGate` in `server/local.ts` runs it.
+- Credentials come from `SITE_USERNAME` / `SITE_PASSWORD`: locally in `.env.local` (gitignored), on Vercel in Project → Settings → Environment Variables. **Never put them in code or commit them.** If they're missing on Vercel, the site shows "Sign-in is not set up".
+- `SITE_LOGIN=off` turns sign-in off on the local dev server only. It's used for headless screenshots.
+- This is a shared password, not per-person accounts. Moving to UNDP sign-in (Cloudflare Access or Entra ID, see Hosting) replaces it.
+- The Vercel middleware is untested until it's pushed: check the live site after the first push.
+
+## Update data page (`/update`, Nov 2026)
+Owner's choice, ideas 1, 2 and 5 from a brainstorm about non-technical users. It works with `npm run dev:data` only. Elsewhere the page says updating isn't available yet, and the menu link is hidden. The server side is `localData` in `server/local.ts`. The client is `src/data/updates.ts`.
+1. **Automatic updates:** the dev server watches `data/raw/` (and `TRACKERS_FOLDER`, e.g. a OneDrive-synced SharePoint folder) and re-runs the pipeline. Open pages get a "New data arrived" banner (Vite HMR custom event `cbme:data-updated`).
+2. **Upload → check → publish:** uploads go to `data/staging/<id>/`. The pipeline runs there with `--folder/--out/--compare`, and the page shows `report.json` and `changes.json`. Publish copies the files to `data/raw/<today>/` and re-runs. Publishing is blocked while there are errors.
+3. **Forms:** risks, map sites, contacts and photos are saved to `data/manual/`. The dev server merges them into `dataset.json` when serving it. They aren't part of the pipeline.
+When the platform is hosted, these endpoints (`/local-api/*`) need a real server and storage.
 
 ## Design sources (read these before changing screens)
 - `docs/design/mural-board.pdf`: the original wireframes, 13 frames
@@ -31,12 +47,14 @@ React 19 + TypeScript + Vite + React Router 7. Charts are plain SVG (`src/compon
 
 ```
 npm install      # once
-npm run dev      # http://localhost:5173
-npm run build    # typecheck + production build
+npm run dev      # http://localhost:5173, sample data
+npm run data     # read the trackers in data/raw → data/out (tidy.csv, report.md, dataset.json)
+npm run dev:data # http://localhost:5173 with the real tracker data and the Update data page (local only)
+npm run build    # typecheck + production build (sample data only)
 ```
 
 ## Architecture rules
-- **All data goes through `src/data/api.ts`.** Pages never import `mock.ts` directly. Switching to real data = set `VITE_DATA_SOURCE=api` + `VITE_API_BASE_URL` (see `.env.example`) and implement the fetch paths in `api.ts`.
+- **All data goes through `src/data/api.ts`** (reading) and `src/data/updates.ts` (the Update data page's writes). Pages never import `mock.ts` directly. Switching to real data = set `VITE_DATA_SOURCE=api` + `VITE_API_BASE_URL` (see `.env.example`) and implement the fetch paths in `api.ts`.
 - **`src/data/types.ts` is the contract** between the UI and the pipeline. Missing values are `null` and render as "—".
 - One file per screen in `src/pages/`. Routes are listed in `src/App.tsx` with the prototype's screen codes (LP, A, C1–C3, P1–P3, F1–F3).
 - Shared UI is in `src/components/` (`ui.tsx`, `blocks.tsx`, `IndicatorCard.tsx`, `charts.tsx`, `MapPanel.tsx`, `ViewToggle.tsx`).
@@ -44,15 +62,18 @@ npm run build    # typecheck + production build
 - List-page filters live in the URL query string.
 - **Never commit real data or secrets.** `.gitignore` blocks `.env`, `/data/`, `*.xlsx`, `*.xls`, `*.csv`. The repo is private, but this still applies.
 
-## Outputs and KPIs (from the Mural)
-- Output 1 = Community infrastructure, Output 2 = Local economies and livelihoods, Output 3 = Local capacities for early recovery. The prototype numbers these differently; the Mural is correct.
-- The real KPI lists are in `FRAMEWORK` at the top of `mock.ts`, worded as in `docs/mural-notes.md`. Their target and achieved figures are still made up.
-- KPIs that count people have `beneficiarySplit`, `direct` and `indirect`. `achieved` is treated as direct + indirect.
+## Outputs and KPIs
+- **Each project has its own results framework.** Output titles, numbering and KPIs differ between projects. An output can be unnumbered (`number: null`, e.g. "Cross-cutting (Gender)").
+- **There are two levels.** `Output.indicators` are project KPIs. `Output.byCountry[].indicators` are `CountryIndicator`s: each CO's own wording and code, linked by `projectIndicatorId`. It is `null` for indicators the trackers list under "Others", which don't roll up. A project KPI's figures are the sum of its country indicators.
+- **Direct and indirect stay separate** (`Split`). Each has its own target, and they're never added together, in case of double counting. Progress % uses the direct figures.
+- KPI kinds: `number`, `percent` (0–100, not summed) and `yes-no`. Units go in `unit` (e.g. tonnes, m²). Results are monthly (`monthly`).
+- **There are no output-level targets** (Mural note, confirmed by the trackers). Outputs show "X of Y indicators on track" instead.
+- The project page shows a **map of participating countries** (owner's choice, Nov 2026). The old chart that added up all KPIs is gone.
+- Sample frameworks are in `mock.ts`. `REVIVE_FRAMEWORK` uses the Mural's KPI wording, with codes, units and IRRF refs from the REVIVE 2 Results Framework sheet. `JSB_FRAMEWORK` shows a differently organised project. All figures are made up.
 - Demographics are female, male and youth only.
-- The "Type of infrastructure" tab shows on Output 1 only.
+- The "Type of infrastructure" tab shows when an output has an infrastructure breakdown.
 
 ## Open decisions: ask the owner, don't decide alone
-- **Project page:** two Mural notes ask for a world map of participating countries instead of the "results against target by quarter" chart. Currently the chart is on the project page and the map sits behind the List/Map toggle on `/projects`.
 - **What the Mural toggle means.** It's implemented as List/Map. This is a guess.
 - **Clicking a location:** the Mural says it should *expand* the output section on the same page and show KPIs, **images** and progress. Currently it navigates to a separate page and there are no images.
 - **RAPIDA and Impact Dashboard cards:** the Mural puts them at the bottom of the country and donor pages. Currently they're only on `/analytics`.
@@ -61,18 +82,14 @@ npm run build    # typecheck + production build
 - **Donor attribution rule:** pro rata to funding share, or earmarked outputs only. Shown as "to be agreed".
 - **Analytics as a layer:** a note suggests making Analytics "a layer not a fourth view" on the landing page. Currently it's a fourth tile, a nav item and its own page. What "layer" means in practice isn't agreed.
 - **Report availability by year:** a note suggests this instead of "Report due" on `/funding-sources`. Currently that page has a Report due filter and shows the next report date on each card.
-- **UXO KPI wording:** the sticky says "harzaros" (probably "hazardous"); the app says "Areas of UXO hazards areas cleared".
-- **No output-level targets:** a Mural note says "We do not have output level targets", so targets may exist at KPI level only. The app still shows output-level "Achieved vs target" (`Output.achievedPct`, `OutputCountryResult.target` and `achieved`) and a project chart that adds results together (`endOfProjectTarget`, `quarterly`). All of these are sample figures with no known real source.
+- **When is a KPI "on track"?** The trackers don't say. `status` needs a rule from the owner (e.g. achieved ≥ the share of target expected by now) before the pipeline can set it.
 - **Activity level:** the purpose note says results are tracked by country, output *and activity*. The data model stops at output and KPI.
 - **What "ID" means:** probably Impact Dashboard ("Analytics and linkage with ID").
 - **Who sees what:** the planning board says CO staff are "linked to projects". This may mean access limited by project.
-- **Direct / indirect targets:** one target per KPI, with achieved = direct + indirect, is an assumption. Confirm whether targets are set separately and whether the two can be added without double counting.
-- **KPI units:** the Mural gives none for "Volume of debris…" and "Areas of UXO…", so these show as plain numbers.
-- **KPI codes and framework refs:** codes like 1.1 are just list positions, and global framework refs are blank because the Mural doesn't give them.
 - **Pillar vs output:** the purpose note tracks spending "by country, output and pillar", so pillars are probably a separate thing from outputs. The real pillars aren't known. The sample data reuses the output names as pillars, which is why "Expenditure by pillar" and "Expenditure by output" on the donor page show the same figures. Keep both charts until this is answered.
 
 ## Other to-dos
-Impact Dashboard / Earth Engine layer on the map; approved basemap (UN boundaries); the Period selector doesn't filter data yet; "Generate report draft" buttons are stubs; RAPIDA/Impact Dashboard URLs; risk registry; trends and gaps.
+Impact Dashboard / Earth Engine layer on the map; approved basemap (UN boundaries); the Period selector doesn't filter data yet; "Generate report draft" buttons are stubs; RAPIDA/Impact Dashboard URLs; risk registry beyond the simple risk form; trends and gaps; a "data issues" page and an approval (validation) step, ideas 3 and 4 from the brainstorm.
 
 ## Hosting (not urgent)
 Code lives in this private GitHub repo for now. When the site needs sharing: the easiest option is **Cloudflare Pages + Cloudflare Access** (email one-time code limited to `@undp.org`, free up to 50 users). The more official option is **Azure Static Web Apps + UNDP Microsoft (Entra ID) sign-in**, which needs the Standard plan and UNDP IT to register the app. Before putting real Quantum figures on a host outside UNDP, check with UNDP IT. Nothing in the code depends on this choice.

@@ -1,6 +1,7 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
-import { isSampleData } from '../data/api';
+import { isLocalRealData, isSampleData, reloadData } from '../data/api';
+import { updatesAvailable } from '../data/updates';
 
 const NAV = [
   { to: '/', label: 'Home', end: true },
@@ -8,10 +9,12 @@ const NAV = [
   { to: '/countries', label: 'Countries' },
   { to: '/funding-sources', label: 'Funding sources' },
   { to: '/analytics', label: 'Analytics' },
+  ...(updatesAvailable ? [{ to: '/update', label: 'Update data' }] : []),
 ];
 
 export function Layout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
+  const updatedAt = useDataUpdates();
 
   // Start each new screen at the top, like a normal page load.
   useEffect(() => {
@@ -30,6 +33,26 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         </div>
       )}
+      {isLocalRealData && (
+        <div className="sample-banner" role="note">
+          <div className="in">
+            <strong>Real tracker data, local preview only.</strong> Budgets and funding aren't in the trackers yet. "On track" uses a
+            provisional rule.
+          </div>
+        </div>
+      )}
+      {updatedAt && pathname !== '/update' && (
+        <div className="update-banner" role="status">
+          <div className="in">
+            <span>
+              <strong>New data arrived</strong> at {new Date(updatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.
+            </span>
+            <button type="button" className="btn-w btn-sm" onClick={() => window.location.reload()}>
+              Show the new figures
+            </button>
+          </div>
+        </div>
+      )}
       <header className="site-head">
         <div className="in">
           <Link to="/" className="brand">
@@ -43,6 +66,11 @@ export function Layout({ children }: { children: ReactNode }) {
               </NavLink>
             ))}
           </nav>
+          {__SIGN_IN__ && (
+            <a href="/logout" className="sign-out">
+              Sign out
+            </a>
+          )}
         </div>
       </header>
       <main id="main">{children}</main>
@@ -54,4 +82,23 @@ export function Layout({ children }: { children: ReactNode }) {
       </footer>
     </>
   );
+}
+
+/**
+ * `npm run dev:data` only: the dev server says when it has read new spreadsheets
+ * (server/local.ts). Returns when that happened, so the page can offer to show them.
+ */
+function useDataUpdates(): string | null {
+  const [at, setAt] = useState<string | null>(null);
+  useEffect(() => {
+    const hot = import.meta.hot;
+    if (!hot) return;
+    const onUpdate = (d: { at: string }) => {
+      reloadData();
+      setAt(d.at);
+    };
+    hot.on('cbme:data-updated', onUpdate);
+    return () => hot.off('cbme:data-updated', onUpdate);
+  }, []);
+  return at;
 }

@@ -1,29 +1,42 @@
 /**
  * THE DATA LAYER. Every screen gets its data through the functions in this file and
- * nowhere else.
+ * nowhere else. The screens don't care where the data comes from, only that it is
+ * shaped like the types in ./types.ts.
  *
- * Today they return the sample data in ./mock.ts. When the pipeline exists, set
- * VITE_DATA_SOURCE=api (see .env.example) and fill in the `fromApi` calls below.
- * The screens don't change: they only care that each function returns data shaped
- * like the types in ./types.ts.
+ * Three sources:
+ *  - 'mock' (default): the sample data in ./mock.ts. Used by `npm run dev` and the
+ *    published site.
+ *  - 'file': the real tracker data written by the pipeline to data/out/dataset.json.
+ *    Only with `npm run dev:data`, on your own computer: the dev server hands the
+ *    file to the browser (see vite.config.ts). It is never part of a build.
+ *  - 'api': a future server. Set VITE_DATA_SOURCE=api and VITE_API_BASE_URL (see
+ *    .env.example) and fill in the fetch paths below.
  *
- * All functions are async on purpose, so switching to network calls later needs no
- * changes in the components.
+ * All functions are async on purpose, so changing the source needs no changes in the
+ * components.
  */
 import * as mock from './mock';
 import type {
   AnalyticsTool,
   Country,
+  Dataset,
   FundingSource,
   Output,
   OutputCountryResult,
+  Photo,
   PortfolioSummary,
   Project,
   Site,
 } from './types';
 
-const SOURCE = (import.meta.env.VITE_DATA_SOURCE as string | undefined) ?? 'mock';
+type Source = 'mock' | 'file' | 'api';
+
+const SOURCE: Source =
+  (import.meta.env.VITE_DATA_SOURCE as Source | undefined) ?? (import.meta.env.MODE === 'localdata' ? 'file' : 'mock');
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '';
+
+/** Where the dev server serves the pipeline's output in 'file' mode. */
+export const LOCAL_DATA_URL = '/local-data/dataset.json';
 
 async function fromApi<T>(path: string): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, { credentials: 'include' });
@@ -34,49 +47,75 @@ async function fromApi<T>(path: string): Promise<T> {
 /** Small delay so loading states are visible during development. */
 const tick = <T,>(value: T): Promise<T> => new Promise((r) => setTimeout(() => r(value), 80));
 
+const mockData: Dataset = {
+  generatedAt: 'sample',
+  portfolio: mock.portfolio,
+  projects: mock.projects,
+  outputs: mock.outputs,
+  countries: mock.countries,
+  sites: mock.sites,
+  fundingSources: mock.fundingSources,
+  analyticsTools: mock.analyticsTools,
+};
+
+let fileData: Promise<Dataset> | null = null;
+
+/** The whole dataset, for the 'mock' and 'file' sources. Loaded once. */
+function store(): Promise<Dataset> {
+  if (SOURCE !== 'file') return tick(mockData);
+  fileData ??= fetch(LOCAL_DATA_URL).then(async (res) => {
+    if (!res.ok) throw new Error('No local data found. Run `npm run data` first, then restart `npm run dev:data`.');
+    return (await res.json()) as Dataset;
+  });
+  return fileData;
+}
+
+/** After an update or a form save: load the data again on the next request. */
+export function reloadData() {
+  fileData = null;
+}
+
 const useApi = SOURCE === 'api';
 
 export async function getPortfolio(): Promise<PortfolioSummary> {
-  return useApi ? fromApi('/portfolio') : tick(mock.portfolio);
+  return useApi ? fromApi('/portfolio') : (await store()).portfolio;
 }
 
 export async function listProjects(): Promise<Project[]> {
-  return useApi ? fromApi('/projects') : tick(mock.projects);
+  return useApi ? fromApi('/projects') : (await store()).projects;
 }
 
 export async function getProject(id: string): Promise<Project | null> {
   if (useApi) return fromApi(`/projects/${id}`);
-  return tick(mock.projects.find((p) => p.id === id) ?? null);
+  return (await store()).projects.find((p) => p.id === id) ?? null;
 }
 
 export async function listOutputs(projectId?: string): Promise<Output[]> {
   if (useApi) return fromApi(projectId ? `/projects/${projectId}/outputs` : '/outputs');
-  return tick(projectId ? mock.outputs.filter((o) => o.projectId === projectId) : mock.outputs);
+  const { outputs } = await store();
+  return projectId ? outputs.filter((o) => o.projectId === projectId) : outputs;
 }
 
 export async function getOutput(id: string): Promise<Output | null> {
   if (useApi) return fromApi(`/outputs/${id}`);
-  return tick(mock.outputs.find((o) => o.id === id) ?? null);
+  return (await store()).outputs.find((o) => o.id === id) ?? null;
 }
 
 export async function listCountries(): Promise<Country[]> {
-  return useApi ? fromApi('/countries') : tick(mock.countries);
+  return useApi ? fromApi('/countries') : (await store()).countries;
 }
 
 export async function getCountry(id: string): Promise<Country | null> {
   if (useApi) return fromApi(`/countries/${id}`);
-  return tick(mock.countries.find((c) => c.id === id) ?? null);
+  return (await store()).countries.find((c) => c.id === id) ?? null;
 }
 
 /** Every output delivered in a country, with that country's results. */
-export async function listOutputsInCountry(
-  countryId: string,
-): Promise<{ output: Output; result: OutputCountryResult }[]> {
+export async function listOutputsInCountry(countryId: string): Promise<{ output: Output; result: OutputCountryResult }[]> {
   if (useApi) return fromApi(`/countries/${countryId}/outputs`);
-  const rows = mock.outputs.flatMap((output) =>
+  return (await store()).outputs.flatMap((output) =>
     output.byCountry.filter((r) => r.countryId === countryId).map((result) => ({ output, result })),
   );
-  return tick(rows);
 }
 
 export async function listSites(filter: { countryId?: string; projectId?: string; outputId?: string } = {}): Promise<Site[]> {
@@ -84,27 +123,38 @@ export async function listSites(filter: { countryId?: string; projectId?: string
     const q = new URLSearchParams(Object.entries(filter).filter(([, v]) => v) as [string, string][]);
     return fromApi(`/sites?${q}`);
   }
-  return tick(
-    mock.sites.filter(
-      (s) =>
-        (!filter.countryId || s.countryId === filter.countryId) &&
-        (!filter.projectId || s.projectId === filter.projectId) &&
-        (!filter.outputId || s.outputId === filter.outputId),
-    ),
+  return (await store()).sites.filter(
+    (s) =>
+      (!filter.countryId || s.countryId === filter.countryId) &&
+      (!filter.projectId || s.projectId === filter.projectId) &&
+      (!filter.outputId || s.outputId === filter.outputId),
   );
 }
 
 export async function listFundingSources(): Promise<FundingSource[]> {
-  return useApi ? fromApi('/funding-sources') : tick(mock.fundingSources);
+  return useApi ? fromApi('/funding-sources') : (await store()).fundingSources;
 }
 
 export async function getFundingSource(id: string): Promise<FundingSource | null> {
   if (useApi) return fromApi(`/funding-sources/${id}`);
-  return tick(mock.fundingSources.find((f) => f.id === id) ?? null);
+  return (await store()).fundingSources.find((f) => f.id === id) ?? null;
+}
+
+export async function listPhotos(filter: { countryId?: string; projectId?: string } = {}): Promise<Photo[]> {
+  if (useApi) {
+    const q = new URLSearchParams(Object.entries(filter).filter(([, v]) => v) as [string, string][]);
+    return fromApi(`/photos?${q}`);
+  }
+  return ((await store()).photos ?? []).filter(
+    (p) => (!filter.countryId || p.countryId === filter.countryId) && (!filter.projectId || p.projectId === filter.projectId),
+  );
 }
 
 export async function listAnalyticsTools(): Promise<AnalyticsTool[]> {
-  return useApi ? fromApi('/analytics-tools') : tick(mock.analyticsTools);
+  if (useApi) return fromApi('/analytics-tools');
+  // Not in the trackers yet, so the real-data preview keeps the built-in list.
+  return (await store()).analyticsTools ?? mock.analyticsTools;
 }
 
-export const isSampleData = !useApi;
+export const isSampleData = SOURCE === 'mock';
+export const isLocalRealData = SOURCE === 'file';

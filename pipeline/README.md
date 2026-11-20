@@ -4,6 +4,24 @@ Turns the project tracker workbooks (Excel) into one flat table the platform can
 
 ## Updating the data
 
+### The easy way: the "Update data" page
+
+Run `npm run dev:data`, open http://localhost:5173, sign in, and click **Update data** in the
+menu.
+
+- **Spreadsheets tab:** drag in the new tracker spreadsheets (one per project, any number of
+  projects). The page checks them, then shows any problems and every figure that changes.
+  Nothing changes until you press **Publish**. Publishing saves the files in
+  `data/raw/<today>/`, keeping the old ones as history, and updates every page.
+- **Automatic updates:** while `npm run dev:data` is running, saving a spreadsheet in `data/raw/`
+  updates the data within a few seconds. To watch a SharePoint folder instead, sync it to this
+  computer with OneDrive, then put its path in `.env.local` as `TRACKERS_FOLDER=...`. When a
+  spreadsheet there changes, it is copied into `data/raw/<today>/` and read.
+- **Risks, Map sites, Contacts, Photos tabs:** forms for what the trackers don't have. Saved
+  in `data/manual/` (`manual.json` and `photos/`) and shown on the country and project pages.
+
+### By hand
+
 1. Make a folder named with today's date in `data/raw/`, e.g. `data/raw/2026-12-15/`.
 2. Save the latest tracker workbooks into it (one per project, see `config/projects.toml`).
 3. In the terminal, run:
@@ -15,6 +33,12 @@ Turns the project tracker workbooks (Excel) into one flat table the platform can
    - **Warnings**: figures that look wrong. Check them with the country office.
 5. To check what was read, open `data/out/tidy.csv` in Excel. The `source` column gives
    the sheet and cell each figure came from.
+6. To see it in the platform, on your own computer only:
+   ```
+   npm run dev:data
+   ```
+   and open http://localhost:5173. A dark banner says "Real tracker data, local preview
+   only". Normal `npm run dev`, and the published site, keep using the sample data.
 
 The pipeline always reads the newest dated folder. Older folders are kept as history.
 Everything in `data/` stays on your computer: git ignores it.
@@ -65,9 +89,30 @@ Rules applied:
 - Additional funding (e.g. Sudan (El Obeid)) is reported under its country, with the
   label kept in the `funding` column.
 
+## What the platform preview fills in, and what it can't
+
+`build.py` turns the tidy table into `data/out/dataset.json`, in the shape the app expects
+(`src/data/types.ts`).
+
+- **From the trackers:** projects, outputs, project and country indicators, targets, monthly
+  results, female/male/youth, sub-rows, additional funding, and the countries involved.
+- **Not in the trackers, so shown as "—":** budget and expenditure, funding sources,
+  people-reached totals, global framework refs.
+- **Added through the "Update data" page forms, not by the pipeline:** risks, map sites,
+  contacts, photos. The dev server adds them to `dataset.json` when it sends it to the browser
+  (`server/local.ts`).
+- **Provisional rules, to be agreed** (each in one place in `build.py`):
+  - *On track* (`status_for`): achieved is at least the share of the target expected by now.
+    For example, 5 of 13 months gone means at least 38% of the target.
+  - *Submitted* (countries): the country has reported at least one figure above zero.
+  - *Validation*: nobody validates figures in the trackers yet, so figures show as "Awaiting validation".
+- Map positions and regions come from `config/countries.toml`.
+
 ## Files
 
-- `run.py`: starts everything, writes the outputs
+- `run.py`: starts everything, writes the outputs (`report.json` and `changes.json` are for the
+  "Update data" page)
+- `build.py`: shapes the tidy table for the app (`dataset.json`)
 - `reader.py`: reads one tracker sheet
 - `cleaning.py`: tidies text, numbers and country names
 - `checks.py`: the sense checks behind the warnings

@@ -8,15 +8,6 @@ import { ViewToggle } from '../components/ViewToggle';
 import { FilterBar, Loaded, Note, PageHeader, Panel, SearchField, SelectField, StatusBadge } from '../components/ui';
 import { pct, pctText, usdM, years } from '../lib/format';
 
-/** Rough country centroids for the participating-countries map. Replace with ISO3 lookups once real countries are used. */
-const COUNTRY_POS: Record<string, [number, number]> = {
-  'country-a': [33, 44],
-  'country-b': [13, -10],
-  'country-c': [23, 90],
-  'country-d': [9, 39],
-  'country-e': [12, -73],
-};
-
 export function ProjectsPage() {
   const [params, setParams] = useSearchParams();
   const pillar = params.get('pillar') ?? 'all';
@@ -74,12 +65,12 @@ export function ProjectsPage() {
                     sizeLabel="number of projects"
                     points={countries
                       .map((c) => ({ c, n: filtered.filter((p) => p.countryIds.includes(c.id)).length }))
-                      .filter(({ c, n }) => n > 0 && COUNTRY_POS[c.id])
+                      .filter(({ c, n }) => n > 0 && c.position)
                       .map(({ c, n }) => ({
                         id: c.id,
                         label: `${c.name} · ${n} project${n > 1 ? 's' : ''}`,
-                        lat: COUNTRY_POS[c.id][0],
-                        lng: COUNTRY_POS[c.id][1],
+                        lat: c.position!.lat,
+                        lng: c.position!.lng,
                         value: n,
                         to: `/countries/${c.id}`,
                       }))}

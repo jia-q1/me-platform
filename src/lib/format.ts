@@ -36,6 +36,24 @@ export function years(start: number | null, end: number | null): string {
   return `${start}–${end}`;
 }
 
+/** plural(1, 'output') -> "1 output"; plural(3, 'country', 'countries') -> "3 countries" */
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "2026-04" -> "Apr 2026" */
+export function monthLabel(value: string | null | undefined): string {
+  if (!value) return EMPTY;
+  const [y, m] = value.split('-').map(Number);
+  return MONTH_NAMES[m - 1] ? `${MONTH_NAMES[m - 1]} ${y}` : value;
+}
+
+export function monthRange(range: { start: string; end: string } | null): string {
+  return range ? `${monthLabel(range.start)} – ${monthLabel(range.end)}` : EMPTY;
+}
+
 export const resultStatusLabel: Record<ResultStatus, string> = {
   'on-track': 'On track',
   behind: 'Behind',

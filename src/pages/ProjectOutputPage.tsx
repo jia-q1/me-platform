@@ -1,9 +1,11 @@
 import { Link, Navigate, useParams } from 'react-router';
 import { getOutput, getProject, listCountries } from '../data/api';
 import { useData } from '../data/useData';
+import type { Country, CountryIndicator } from '../data/types';
 import { IndicatorCard } from '../components/IndicatorCard';
 import { Empty, Loaded, PageHeader, StatusBadge, TabLinks, ValidationBadge } from '../components/ui';
 import { num, usdM } from '../lib/format';
+import { indicatorLabel, indicatorValue, onTrackSummary, outputLabel, yesNoText } from '../lib/indicators';
 
 type Tab = 'kpis' | 'infrastructure' | 'countries';
 
@@ -21,9 +23,11 @@ export function ProjectOutputPage({ tab }: { tab: Tab }) {
       <Loaded state={data} notFound="output">
         {({ project, output, countries }) => {
           const base = `/projects/${project.id}/outputs/${output.id}`;
-          // Only Output 1 (Community infrastructure) has a type-of-infrastructure breakdown.
-          const hasInfrastructureTab = output.number === 1;
+          const hasInfrastructureTab = output.infrastructure.length > 0;
           if (tab === 'infrastructure' && !hasInfrastructureTab) return <Navigate to={base} replace />;
+          const countryName = (id: string) => countries.find((c) => c.id === id)?.name ?? id;
+          const allCountryIndicators = output.byCountry.flatMap((r) => r.indicators);
+          const others = allCountryIndicators.filter((i) => i.projectIndicatorId === null);
           return (
             <>
               <PageHeader
@@ -31,9 +35,9 @@ export function ProjectOutputPage({ tab }: { tab: Tab }) {
                   { label: 'Home', to: '/' },
                   { label: 'Projects', to: '/projects' },
                   { label: project.name, to: `/projects/${project.id}` },
-                  { label: `Output ${output.number}` },
+                  { label: outputLabel(output) },
                 ]}
-                eyebrow={`Output ${output.number} · ${project.name} · all countries`}
+                eyebrow={`${outputLabel(output)} · ${project.name} · all countries`}
                 title={output.title}
                 meta={<StatusBadge status={output.status} />}
               />
@@ -45,44 +49,57 @@ export function ProjectOutputPage({ tab }: { tab: Tab }) {
                 ]}
               />
 
-              {tab === 'kpis' &&
-                (output.indicators.length === 0 ? (
-                  <Empty>No KPIs defined for this output yet.</Empty>
-                ) : (
-                  <div className="grid-2">
-                    {output.indicators.map((i) => (
-                      <IndicatorCard key={i.id} indicator={i} showTrend />
-                    ))}
-                  </div>
-                ))}
-
-              {tab === 'infrastructure' &&
-                (output.infrastructure.length === 0 ? (
-                  <Empty>No infrastructure breakdown reported yet.</Empty>
-                ) : (
-                  <div className="table-wrap">
-                    <table className="table">
-                      <thead>
-                        <tr>
-                          <th>Type of infrastructure</th>
-                          <th className="num">Planned</th>
-                          <th className="num">Completed</th>
-                          <th className="num">Spent (USD)</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {output.infrastructure.map((r) => (
-                          <tr key={r.type}>
-                            <td>{r.type}</td>
-                            <td className="num">{num(r.planned)}</td>
-                            <td className="num">{num(r.completed)}</td>
-                            <td className="num">{usdM(r.spent)}</td>
-                          </tr>
+              {tab === 'kpis' && (
+                <>
+                  {output.indicators.length === 0 ? (
+                    <Empty>No KPIs defined for this output yet.</Empty>
+                  ) : (
+                    <div className="stack">
+                      {output.indicators.map((i) => (
+                        <IndicatorCard key={i.id} indicator={i} showTrend context="Total of all countries">
+                          <CountryContributions rows={allCountryIndicators.filter((c) => c.projectIndicatorId === i.id)} countries={countries} outputId={output.id} />
+                        </IndicatorCard>
+                      ))}
+                    </div>
+                  )}
+                  {others.length > 0 && (
+                    <>
+                      <h2 className="serif section-title">Other indicators reported by countries</h2>
+                      <p className="muted">These are country offices' own indicators that don't add up to one of the KPIs above.</p>
+                      <div className="grid-2">
+                        {others.map((i) => (
+                          <IndicatorCard key={i.id} indicator={i} context={<Link to={`/countries/${i.countryId}/outputs/${output.id}`}>{countryName(i.countryId)} →</Link>} />
                         ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ))}
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+
+              {tab === 'infrastructure' && (
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Type of infrastructure</th>
+                        <th className="num">Planned</th>
+                        <th className="num">Completed</th>
+                        <th className="num">Spent (USD)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {output.infrastructure.map((r) => (
+                        <tr key={r.type}>
+                          <td>{r.type}</td>
+                          <td className="num">{num(r.planned)}</td>
+                          <td className="num">{num(r.completed)}</td>
+                          <td className="num">{usdM(r.spent)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
 
               {tab === 'countries' &&
                 (output.byCountry.length === 0 ? (
@@ -93,8 +110,9 @@ export function ProjectOutputPage({ tab }: { tab: Tab }) {
                       <thead>
                         <tr>
                           <th>Country</th>
-                          <th className="num">Achieved / target</th>
+                          <th className="num">Indicators on track</th>
                           <th className="num">Spent / budget</th>
+                          <th>Status</th>
                           <th>Data</th>
                         </tr>
                       </thead>
@@ -102,13 +120,14 @@ export function ProjectOutputPage({ tab }: { tab: Tab }) {
                         {output.byCountry.map((r) => (
                           <tr key={r.countryId}>
                             <td>
-                              <Link to={`/countries/${r.countryId}/outputs/${output.id}`}>{countries.find((c) => c.id === r.countryId)?.name ?? r.countryId} →</Link>
+                              <Link to={`/countries/${r.countryId}/outputs/${output.id}`}>{countryName(r.countryId)} →</Link>
                             </td>
-                            <td className="num">
-                              {num(r.achieved)} / {num(r.target)}
-                            </td>
+                            <td className="num">{onTrackSummary(r.indicators).text}</td>
                             <td className="num">
                               {usdM(r.expenditure)} / {usdM(r.budget)}
+                            </td>
+                            <td>
+                              <StatusBadge status={r.status} />
                             </td>
                             <td>
                               <ValidationBadge status={r.validation} />
@@ -123,6 +142,51 @@ export function ProjectOutputPage({ tab }: { tab: Tab }) {
           );
         }}
       </Loaded>
+    </div>
+  );
+}
+
+/** Under a project KPI: each country's own indicator that counts towards it. */
+function CountryContributions({ rows, countries, outputId }: { rows: CountryIndicator[]; countries: Country[]; outputId: string }) {
+  if (rows.length === 0) return null;
+  const hasIndirect = rows.some((r) => r.countsPeople && (r.target.indirect != null || r.achieved.indirect != null));
+  const v = (i: CountryIndicator, n: number | null) => indicatorValue(i, n);
+  return (
+    <div className="table-wrap contrib">
+      <table className="table table-sm">
+        <thead>
+          <tr>
+            <th>Country</th>
+            <th>Country office indicator</th>
+            <th className="num">{hasIndirect ? 'Direct: achieved / target' : 'Achieved / target'}</th>
+            {hasIndirect && <th className="num">Indirect: achieved / target</th>}
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((i) => (
+            <tr key={i.id}>
+              <td>
+                <Link to={`/countries/${i.countryId}/outputs/${outputId}`}>{countries.find((c) => c.id === i.countryId)?.name ?? i.countryId}</Link>
+              </td>
+              <td>
+                <span className="muted">{indicatorLabel(i)}</span> {i.title}
+              </td>
+              <td className="num">
+                {i.kind === 'yes-no' ? `${yesNoText(i.yesNo?.achieved ?? null)} / ${yesNoText(i.yesNo?.target ?? null)}` : `${v(i, i.achieved.direct)} / ${v(i, i.target.direct)}`}
+              </td>
+              {hasIndirect && (
+                <td className="num">
+                  {v(i, i.achieved.indirect)} / {v(i, i.target.indirect)}
+                </td>
+              )}
+              <td>
+                <StatusBadge status={i.status} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

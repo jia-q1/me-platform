@@ -5,7 +5,8 @@ import { useData } from '../data/useData';
 import { MapPanel } from '../components/MapPanel';
 import { IndicatorCard } from '../components/IndicatorCard';
 import { Loaded, PageHeader, Panel, ProgressBar, StatTile, StatusBadge } from '../components/ui';
-import { num, pct, pctText, usdM } from '../lib/format';
+import { num, usdM } from '../lib/format';
+import { indicatorLabel, onTrackSummary, outputLabel } from '../lib/indicators';
 
 export function CountryOutputPage() {
   const { countryId = '', outputId = '' } = useParams();
@@ -24,7 +25,10 @@ export function CountryOutputPage() {
     <div className="wrap">
       <Loaded state={data} notFound="output for this country">
         {({ country, output, result, sites, project }) => {
-          const achievedPct = pct(result.achieved, result.target);
+          const onTrack = onTrackSummary(result.indicators);
+          const rolledUp = result.indicators.filter((i) => i.projectIndicatorId !== null);
+          const others = result.indicators.filter((i) => i.projectIndicatorId === null);
+          const projectIndicator = (id: string | null) => output.indicators.find((p) => p.id === id);
           return (
             <>
               <PageHeader
@@ -32,12 +36,12 @@ export function CountryOutputPage() {
                   { label: 'Home', to: '/' },
                   { label: 'Countries', to: '/countries' },
                   { label: country.name, to: `/countries/${country.id}` },
-                  { label: `Output ${output.number}` },
+                  { label: outputLabel(output) },
                 ]}
-                eyebrow={`Output ${output.number} · ${project?.name ?? ''} · ${country.name}`}
+                eyebrow={`${outputLabel(output)} · ${project?.name ?? ''} · ${country.name}`}
                 title={output.title}
                 actions={
-                  <Link className="btn-o" to={`/projects/${output.projectId}/outputs/${output.id}/countries`}>
+                  <Link className="btn-o" to={`/projects/${output.projectId}/outputs/${output.id}`}>
                     Same output across all countries
                   </Link>
                 }
@@ -51,10 +55,10 @@ export function CountryOutputPage() {
               </Panel>
 
               <div className="grid-2">
-                <Panel title="Results against target" aside={<StatusBadge status={result.status} />}>
-                  <div className="big-pct serif">{pctText(achievedPct)}</div>
-                  <p className="muted">of end-of-project target ({num(result.achieved)} of {num(result.target)})</p>
-                  <ProgressBar value={achievedPct} label="Achieved against target" />
+                <Panel title="Results against targets" aside={<StatusBadge status={result.status} />}>
+                  <div className="big-pct serif">{onTrack.text}</div>
+                  <p className="muted">indicators on track in {country.name}</p>
+                  <ProgressBar value={onTrack.pct} label="Indicators on track" />
                 </Panel>
                 <Panel title="Resources for this output">
                   <div className="stats-row">
@@ -68,14 +72,35 @@ export function CountryOutputPage() {
               <div className="section-head">
                 <h2 className="serif section-title">Indicators</h2>
                 <button type="button" className="btn-o" aria-pressed={showDisagg} onClick={() => setShowDisagg((v) => !v)}>
-                  {showDisagg ? 'Hide disaggregation' : 'Show disaggregation'}
+                  {showDisagg ? 'Hide breakdown' : 'Show breakdown'}
                 </button>
               </div>
               <div className="stack">
-                {result.indicators.map((i) => (
-                  <IndicatorCard key={i.id} indicator={i} showDisaggregation={showDisagg} />
-                ))}
+                {rolledUp.map((i) => {
+                  const parent = projectIndicator(i.projectIndicatorId);
+                  return (
+                    <IndicatorCard
+                      key={i.id}
+                      indicator={i}
+                      showDisaggregation={showDisagg}
+                      showTrend
+                      context={parent && `Counts towards project ${indicatorLabel(parent).toLowerCase()}: ${parent.title}`}
+                    />
+                  );
+                })}
               </div>
+
+              {others.length > 0 && (
+                <>
+                  <h2 className="serif section-title">Other indicators</h2>
+                  <p className="muted">{country.name}'s own indicators that don't add up to a project KPI.</p>
+                  <div className="stack">
+                    {others.map((i) => (
+                      <IndicatorCard key={i.id} indicator={i} showDisaggregation={showDisagg} showTrend />
+                    ))}
+                  </div>
+                </>
+              )}
             </>
           );
         }}

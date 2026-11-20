@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { getProject, listCountries, listFundingSources, listOutputs } from '../data/api';
+import { getProject, listCountries, listFundingSources, listOutputs, listPhotos } from '../data/api';
 import { useData } from '../data/useData';
 import type { Period } from '../data/types';
-import { QuarterChart } from '../components/charts';
-import { DemographicsPanel, MoneyOverview, OutputRow } from '../components/blocks';
-import { Loaded, Note, PageHeader, Panel, PendingButton, PeriodSelect, StatusBadge } from '../components/ui';
-import { date, pctText, years } from '../lib/format';
+import { DemographicsPanel, MoneyOverview, OutputRow, PhotoGallery } from '../components/blocks';
+import { MapPanel } from '../components/MapPanel';
+import { Loaded, PageHeader, Panel, PendingButton, PeriodSelect, StatusBadge } from '../components/ui';
+import { date, monthRange, plural, years } from '../lib/format';
 
 export function ProjectPage() {
   const { projectId = '' } = useParams();
@@ -14,8 +14,8 @@ export function ProjectPage() {
 
   const data = useData(
     () =>
-      Promise.all([getProject(projectId), listOutputs(projectId), listCountries(), listFundingSources()]).then(([project, outputs, countries, funding]) =>
-        project ? { project, outputs, countries, funding } : null,
+      Promise.all([getProject(projectId), listOutputs(projectId), listCountries(), listFundingSources(), listPhotos({ projectId })]).then(
+        ([project, outputs, countries, funding, photos]) => (project ? { project, outputs, countries, funding, photos } : null),
       ),
     [projectId, period],
   );
@@ -23,7 +23,7 @@ export function ProjectPage() {
   return (
     <div className="wrap">
       <Loaded state={data} notFound="project">
-        {({ project, outputs, countries, funding }) => {
+        {({ project, outputs, countries, funding, photos }) => {
           const donors = funding.filter((f) => project.fundingSourceIds.includes(f.id));
           const onTrack = outputs.filter((o) => o.status === 'on-track').length;
           return (
@@ -35,7 +35,8 @@ export function ProjectPage() {
                   <>
                     <StatusBadge status={project.status} />
                     <span>
-                      Quantum ID {project.quantumId ?? '—'} · {years(project.startYear, project.endYear)} · Funded by{' '}
+                      Quantum ID {project.quantumId ?? '—'} · {years(project.startYear, project.endYear)} · Results tracked{' '}
+                      {monthRange(project.reportingPeriod)} · Funded by{' '}
                       {donors.length === 0
                         ? '—'
                         : donors.map((d, i) => (
@@ -44,6 +45,13 @@ export function ProjectPage() {
                               <Link to={`/funding-sources/${d.id}`}>{d.name}</Link>
                             </span>
                           ))}
+                      {project.focalPoint && (
+                        <>
+                          {' '}
+                          · M&amp;E focal point:{' '}
+                          {project.focalPoint.email ? <a href={`mailto:${project.focalPoint.email}`}>{project.focalPoint.name || project.focalPoint.email}</a> : project.focalPoint.name}
+                        </>
+                      )}
                     </span>
                   </>
                 }
@@ -65,9 +73,23 @@ export function ProjectPage() {
                 </div>
               )}
 
-              <Panel title="Results against targets, by quarter">
-                <QuarterChart data={project.quarterly} endTarget={project.endOfProjectTarget} />
-                <Note>Aggregates validated indicator values across all outputs.</Note>
+              <Panel title="Participating countries">
+                <MapPanel
+                  sizeLabel="outputs delivered in the country"
+                  points={countries
+                    .filter((c) => project.countryIds.includes(c.id) && c.position)
+                    .map((c) => {
+                      const n = outputs.filter((o) => o.byCountry.some((r) => r.countryId === c.id)).length;
+                      return {
+                        id: c.id,
+                        label: `${c.name} · ${plural(n, 'output')}`,
+                        lat: c.position!.lat,
+                        lng: c.position!.lng,
+                        value: n,
+                        to: `/countries/${c.id}`,
+                      };
+                    })}
+                />
               </Panel>
 
               <div className="grid-2">
@@ -92,6 +114,8 @@ export function ProjectPage() {
                 <DemographicsPanel data={project.demographics} />
               </div>
 
+              <PhotoGallery photos={photos} caption={(p) => countries.find((c) => c.id === p.countryId)?.name ?? ''} />
+
               <h2 className="serif section-title">Outputs</h2>
               {outputs.length === 0 ? (
                 <div className="empty">No outputs defined for this project yet.</div>
@@ -101,10 +125,9 @@ export function ProjectPage() {
                     <OutputRow
                       key={o.id}
                       to={`/projects/${project.id}/outputs/${o.id}`}
-                      eyebrow={`Output ${o.number} · ${o.indicators.length} indicators · ${o.byCountry.length} countries`}
+                      eyebrow={`${o.number != null ? `Output ${o.number} · ` : ''}${plural(o.indicators.length, 'indicator')} · ${plural(o.byCountry.length, 'country', 'countries')}`}
                       title={o.title}
-                      achievedText={pctText(o.achievedPct)}
-                      achievedPct={o.achievedPct}
+                      indicators={o.indicators}
                       budget={o.budget}
                       expenditure={o.expenditure}
                       status={o.status}

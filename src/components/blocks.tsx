@@ -3,8 +3,9 @@
  */
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import type { Demographics, ResultStatus, Risk } from '../data/types';
-import { num, pct, pctText, usdM } from '../lib/format';
+import type { Demographics, Indicator, Photo, ResultStatus, Risk } from '../data/types';
+import { date, num, pct, pctText, usdM } from '../lib/format';
+import { onTrackSummary } from '../lib/indicators';
 import { Note, Panel, ProgressBar, RiskBadge, StatTile, StatusBadge } from './ui';
 
 export function DemographicsPanel({ data }: { data: Demographics }) {
@@ -68,25 +69,58 @@ export function MoneyOverview({
 
 export function RiskList({ risks }: { risks: Risk[] }) {
   if (risks.length === 0) return <Note>No risks recorded.</Note>;
+  const order = { high: 0, medium: 1, low: 2 };
   return (
     <ul className="risks">
-      {risks.map((r) => (
-        <li key={r.id}>
-          <span>{r.title}</span>
-          <RiskBadge level={r.level} />
-        </li>
-      ))}
+      {[...risks]
+        .sort((a, b) => order[a.level] - order[b.level])
+        .map((r) => (
+          <li key={r.id}>
+            <span>
+              {r.title}
+              {r.mitigation && <span className="risk-detail">{r.mitigation}</span>}
+              {(r.owner || r.nextReview) && (
+                <span className="risk-detail">{[r.owner && `Followed up by ${r.owner}`, r.nextReview && `next review ${date(r.nextReview)}`].filter(Boolean).join(', ')}</span>
+              )}
+            </span>
+            <RiskBadge level={r.level} />
+          </li>
+        ))}
     </ul>
   );
 }
 
-/** One output as a clickable row: title, achieved vs target, spent vs budget, status. */
+/** Photos from the field. Renders nothing when there are none. */
+export function PhotoGallery({ photos, caption }: { photos: Photo[]; caption?: (p: Photo) => string }) {
+  if (photos.length === 0) return null;
+  return (
+    <Panel title="Photos">
+      <div className="photo-grid">
+        {photos.map((p) => (
+          <figure key={p.id} className="photo">
+            <a href={p.url} target="_blank" rel="noreferrer">
+              <img src={p.url} alt={p.caption} loading="lazy" />
+            </a>
+            <figcaption>
+              {p.caption}
+              <span className="muted">{[caption?.(p), p.date && date(p.date)].filter(Boolean).join(' · ')}</span>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+/**
+ * One output as a clickable row: title, how many of its indicators are on track,
+ * spent vs budget, status. (Outputs have no target of their own; progress is per indicator.)
+ */
 export function OutputRow({
   to,
   eyebrow,
   title,
-  achievedText,
-  achievedPct,
+  indicators,
   budget,
   expenditure,
   status,
@@ -94,12 +128,12 @@ export function OutputRow({
   to: string;
   eyebrow: string;
   title: string;
-  achievedText: string;
-  achievedPct: number | null;
+  indicators: Indicator[];
   budget: number | null;
   expenditure: number | null;
   status: ResultStatus;
 }) {
+  const onTrack = onTrackSummary(indicators);
   return (
     <Link to={to} className="row-link">
       <div className="row-main">
@@ -108,10 +142,10 @@ export function OutputRow({
       </div>
       <div className="row-metric">
         <div className="demo-top">
-          <span>Achieved vs target</span>
-          <strong>{achievedText}</strong>
+          <span>Indicators on track</span>
+          <strong>{onTrack.text}</strong>
         </div>
-        <ProgressBar value={achievedPct} />
+        <ProgressBar value={onTrack.pct} />
       </div>
       <div className="row-metric-sm">
         <span>Spent / budget</span>

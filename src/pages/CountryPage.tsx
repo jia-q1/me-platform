@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { getCountry, listOutputsInCountry, listProjects, listSites } from '../data/api';
+import { getCountry, listOutputsInCountry, listPhotos, listProjects, listSites } from '../data/api';
 import { useData } from '../data/useData';
 import type { Period } from '../data/types';
-import { DemographicsPanel, MoneyOverview, OutputRow, RiskList } from '../components/blocks';
+import { DemographicsPanel, MoneyOverview, OutputRow, PhotoGallery, RiskList } from '../components/blocks';
 import { MapPanel } from '../components/MapPanel';
 import { Loaded, PageHeader, Panel, PendingButton, PeriodSelect, SubmissionBadge } from '../components/ui';
-import { num, pct, usdM } from '../lib/format';
+import { usdM } from '../lib/format';
 
 export function CountryPage() {
   const { countryId = '' } = useParams();
@@ -14,8 +14,8 @@ export function CountryPage() {
 
   const data = useData(
     () =>
-      Promise.all([getCountry(countryId), listOutputsInCountry(countryId), listProjects(), listSites({ countryId })]).then(([country, outputs, projects, sites]) =>
-        country ? { country, outputs, projects, sites } : null,
+      Promise.all([getCountry(countryId), listOutputsInCountry(countryId), listProjects(), listSites({ countryId }), listPhotos({ countryId })]).then(
+        ([country, outputs, projects, sites, photos]) => (country ? { country, outputs, projects, sites, photos } : null),
       ),
     [countryId, period],
   );
@@ -23,7 +23,7 @@ export function CountryPage() {
   return (
     <div className="wrap">
       <Loaded state={data} notFound="country">
-        {({ country, outputs, projects, sites }) => {
+        {({ country, outputs, projects, sites, photos }) => {
           const projectName = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
           return (
             <>
@@ -82,6 +82,8 @@ export function CountryPage() {
                 <DemographicsPanel data={country.demographics} />
               </div>
 
+              <PhotoGallery photos={photos} caption={(p) => (p.projectId ? projectName(p.projectId) : '')} />
+
               <h2 className="serif section-title">Outputs in {country.name}</h2>
               {outputs.length === 0 ? (
                 <div className="empty">No outputs reported for this country yet.</div>
@@ -91,10 +93,9 @@ export function CountryPage() {
                     <OutputRow
                       key={output.id}
                       to={`/countries/${country.id}/outputs/${output.id}`}
-                      eyebrow={`Output ${output.number} · ${projectName(output.projectId)}`}
+                      eyebrow={`${output.number != null ? `Output ${output.number} · ` : ''}${projectName(output.projectId)}`}
                       title={output.title}
-                      achievedText={`${num(result.achieved)} / ${num(result.target)}`}
-                      achievedPct={pct(result.achieved, result.target)}
+                      indicators={result.indicators}
                       budget={result.budget}
                       expenditure={result.expenditure}
                       status={result.status}

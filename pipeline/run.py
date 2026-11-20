@@ -5,17 +5,28 @@ Or for one project only:       npm run data -- jsb
 
 Reads:   the newest dated folder in data/raw/ (e.g. data/raw/2026-11-19/),
          or data/raw/ itself if there are no dated folders
-Writes:  data/out/tidy.csv    every figure, one per row, with the cell it came from
-         data/out/report.md   problems found, for a person to check
+Writes:  data/out/tidy.csv       every figure, one per row, with the cell it came from
+         data/out/report.md      problems found, for a person to check
+         data/out/report.json    the same, for the platform's "Update data" page
+         data/out/dataset.json   the same data shaped for the app (npm run dev:data)
+
+Options used by the "Update data" page (you don't need them by hand):
+  --folder PATH    read the trackers from this folder instead
+  --out PATH       write the results to this folder instead of data/out
+  --compare PATH   a previous tidy.csv: also write changes.json, listing what changed
+  --list-projects  print the project settings as JSON
 """
 from __future__ import annotations
 
+import argparse
 import csv
+import json
 import sys
 import tomllib
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
+from build import build
 from checks import run_checks
 from cleaning import Countries
 from reader import COLUMNS, read_tracker
@@ -31,49 +42,95 @@ def pick_raw_folder() -> Path:
     return dated[-1] if dated else RAW
 
 
-def main(only: list[str]) -> int:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    projects = tomllib.loads((CONFIG / "projects.toml").read_text("utf-8"))["project"]
-    countries = Countries(tomllib.loads((CONFIG / "countries.toml").read_text("utf-8")))
-    if only:
-        projects = [p for p in projects if p["id"] in only]
-    folder = pick_raw_folder()
-    today = date.today()
-    print(f"Reading from {folder.relative_to(ROOT)}")
+def show(path: Path) -> str:
+    try:
+        return path.resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return str(path)
 
-    rows, issues = [], []
+
+def main(argv: list[str]) -> int:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    ap = argparse.ArgumentParser(description="Read the project trackers.")
+    ap.add_argument("projects", nargs="*", help="project ids to read (default: all)")
+    ap.add_argument("--folder", type=Path)
+    ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--compare", type=Path)
+    ap.add_argument("--list-projects", action="store_true", help="print the project settings as JSON and stop")
+    args = ap.parse_args(argv)
+
+    projects = tomllib.loads((CONFIG / "projects.toml").read_text("utf-8"))["project"]
+    if args.list_projects:
+        print(json.dumps([{"id": p["id"], "name": p["name"], "file": p["file"]} for p in projects]))
+        return 0
+    countries_cfg = tomllib.loads((CONFIG / "countries.toml").read_text("utf-8"))
+    countries = Countries(countries_cfg)
+    if args.projects:
+        projects = [p for p in projects if p["id"] in args.projects]
+    folder = args.folder or pick_raw_folder()
+    out = args.out
+    today = date.today()
+    print(f"Reading from {show(folder)}")
+
+    rows, issues, months, files = [], [], {}, []
     for p in projects:
         matches = [f for f in folder.glob(p["file"]) if not f.name.startswith("~$")]
         if len(matches) != 1:
-            print(f"  {p['name']}: expected 1 file matching {p['file']!r}, found {len(matches)}. Skipped.")
+            msg = f"expected 1 file matching {p['file']!r}, found {len(matches)}. Skipped."
+            print(f"  {p['name']}: {msg}")
+            files.append({"project": p["name"], "projectId": p["id"], "file": None, "figures": 0, "message": msg})
             continue
-        p_rows, p_issues = read_tracker(matches[0], p, countries, today)
+        p_rows, p_issues, months[p["name"]] = read_tracker(matches[0], p, countries, today)
         rows += p_rows
         issues += p_issues
+        files.append({
+            "project": p["name"],
+            "projectId": p["id"],
+            "file": matches[0].name,
+            "modified": datetime.fromtimestamp(matches[0].stat().st_mtime).isoformat(timespec="minutes"),
+            "figures": len(p_rows),
+            "message": None,
+        })
         print(f"  {p['name']}: {len(p_rows)} figures read from {matches[0].name}")
 
     issues += run_checks(rows)
 
-    OUT.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     # utf-8-sig so Excel shows accented characters correctly.
-    with open(OUT / "tidy.csv", "w", newline="", encoding="utf-8-sig") as f:
+    with open(out / "tidy.csv", "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=COLUMNS)
         w.writeheader()
         w.writerows(rows)
-    write_report(issues, folder, today)
+    write_report(issues, folder, today, out)
 
     errors = sum(i.level == "error" for i in issues)
     warnings = len(issues) - errors
-    print(f"\n{errors} errors, {warnings} warnings. Details: data/out/report.md")
-    print("Tidy table: data/out/tidy.csv")
+    (out / "report.json").write_text(json.dumps({
+        "generatedAt": datetime.now().isoformat(timespec="seconds"),
+        "folder": show(folder),
+        "files": files,
+        "errors": errors,
+        "warnings": warnings,
+        "issues": [{"level": i.level, "project": i.project, "where": i.where, "message": i.message} for i in issues],
+    }, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    if args.compare:
+        write_changes(args.compare, rows, out)
+
+    dataset = build(rows, projects, countries_cfg, months, today)
+    (out / "dataset.json").write_text(json.dumps(dataset, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    print(f"\n{errors} errors, {warnings} warnings. Details: {show(out / 'report.md')}")
+    print(f"Tidy table: {show(out / 'tidy.csv')}")
+    print(f"For the app: {show(out / 'dataset.json')}  (view it with: npm run dev:data)")
     return 1 if errors else 0
 
 
-def write_report(issues, folder: Path, today: date) -> None:
+def write_report(issues, folder: Path, today: date, out: Path) -> None:
     lines = [
         f"# Data report, {today.isoformat()}",
         "",
-        f"Read from `{folder.relative_to(ROOT).as_posix()}`.",
+        f"Read from `{show(folder)}`.",
         "",
         "**Errors** are cells that could not be read. **Warnings** are figures that look wrong "
         "and need a person to check them. The location is the sheet and cell in the Excel file.",
@@ -86,7 +143,66 @@ def write_report(issues, folder: Path, today: date) -> None:
         lines.append("")
     if not issues:
         lines.append("No problems found.")
-    (OUT / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    (out / "report.md").write_text("\n".join(lines), encoding="utf-8")
+
+
+# What identifies one figure, so two runs can be compared (everything except the value and cell).
+KEY = ["project", "output", "level", "indicator_code", "country", "funding",
+       "co_indicator_code", "co_indicator", "breakdown", "measure", "month"]
+MEASURES = {"baseline": "Baseline", "target_direct": "Target (direct)", "target_indirect": "Target (indirect)",
+            "direct": "Direct", "indirect": "Indirect"}
+
+
+def write_changes(previous: Path, rows: list[dict], out: Path, limit: int = 500) -> None:
+    """changes.json: every figure that is new, gone or different compared with the previous tidy.csv."""
+    def key(r):
+        return tuple(str(r.get(k) or "") for k in KEY)
+
+    def value(r):
+        v = r.get("text_value") or r.get("value")
+        if v in (None, ""):
+            return None
+        try:
+            f = float(v)
+            return int(f) if f.is_integer() else round(f, 4)
+        except (TypeError, ValueError):
+            return str(v)
+
+    before = {}
+    if previous.exists():
+        with open(previous, encoding="utf-8-sig", newline="") as f:
+            before = {key(r): r for r in csv.DictReader(f)}
+    after = {key(r): r for r in rows}
+
+    items, summary = [], {}
+    for k in list(after) + [k for k in before if k not in after]:
+        old, new = before.get(k), after.get(k)
+        vo, vn = (value(old) if old else None), (value(new) if new else None)
+        if vo == vn:
+            continue
+        r = new or old
+        kind = "added" if old is None or vo is None else "removed" if new is None or vn is None else "changed"
+        s = summary.setdefault(r["project"], {"added": 0, "changed": 0, "removed": 0})
+        s[kind] += 1
+        items.append({
+            "kind": kind,
+            "project": r["project"],
+            "country": r["country"] or None,
+            "funding": r["funding"] or None,
+            "indicator": " ".join(x for x in (r["co_indicator_code"] or r["indicator_code"], r["co_indicator"] or r["indicator"]) if x),
+            "breakdown": r["breakdown"],
+            "measure": MEASURES.get(r["measure"], r["measure"]),
+            "month": r["month"] or None,
+            "before": vo,
+            "after": vn,
+            "source": (new or old)["source"],
+        })
+    (out / "changes.json").write_text(json.dumps({
+        "comparedWith": bool(before),
+        "summary": summary,
+        "total": len(items),
+        "items": items[:limit],
+    }, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":

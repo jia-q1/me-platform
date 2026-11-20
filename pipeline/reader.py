@@ -77,10 +77,12 @@ def month_label(first_month: str, offset: int) -> str:
 
 
 def read_tracker(path, project: dict, countries: Countries, today: date):
+    """Returns (rows, issues, months): months is every month column in the sheet, as YYYY-MM."""
     name = project["name"]
     sheet = project["sheet"]
     rows: list[dict] = []
     issues: list[Issue] = []
+    months: list[str] = []
 
     def issue(level, cell, message):
         issues.append(Issue(level, name, f"{sheet}!{cell}" if cell else sheet, message))
@@ -88,7 +90,7 @@ def read_tracker(path, project: dict, countries: Countries, today: date):
     wb = openpyxl.load_workbook(path, data_only=True)
     if sheet not in wb.sheetnames:
         issue("error", None, f"Sheet not found. Sheets in the file: {', '.join(wb.sheetnames)}")
-        return rows, issues
+        return rows, issues, months
     ws = wb[sheet]
 
     # ---- Find the columns from the headers, rather than assuming fixed letters ----
@@ -116,12 +118,13 @@ def read_tracker(path, project: dict, countries: Countries, today: date):
                 issue("error", f"{get_column_letter(c)}2",
                       f"Expected the month {expected} here but the header says {h!r}. "
                       f"Check first_month in pipeline/config/projects.toml.")
-                return rows, issues
+                return rows, issues, months
             month_cols.append((expected, c))
+    months = [m for m, _ in month_cols]
     missing = [k for k in ("baseline", "target_direct", "target_indirect") if k not in cols]
     if missing or not month_cols:
         issue("error", "A2:AI3", f"Could not find the header columns ({', '.join(missing) or 'months'}).")
-        return rows, issues
+        return rows, issues, months
     this_month = f"{today.year:04d}-{today.month:02d}"
 
     # ---- Walk down the rows ----
@@ -235,4 +238,4 @@ def read_tracker(path, project: dict, countries: Countries, today: date):
                           f"The sheet's Total for {measure} is {fmt(tv)}, but the months add up to "
                           f"{fmt(sums[measure])}. The pipeline uses the months.")
 
-    return rows, issues
+    return rows, issues, months

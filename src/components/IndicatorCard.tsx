@@ -1,63 +1,89 @@
-import type { Indicator } from '../data/types';
-import { num } from '../lib/format';
+import type { ReactNode } from 'react';
+import type { GroupResult, Indicator, Split } from '../data/types';
+import { pct, pctText } from '../lib/format';
+import { cumulativeDirect, indicatorLabel, indicatorValue, progressPct, yesNoText } from '../lib/indicators';
 import { Sparkline } from './charts';
-import { StatusBadge, ValidationBadge } from './ui';
+import { ProgressBar, StatusBadge, ValidationBadge } from './ui';
 
 /**
- * One indicator: baseline / target / achieved, validation state, and optionally
- * the demographic breakdown and a trend line.
+ * One indicator: baseline, targets and results, validation state, and optionally the
+ * female/male/youth breakdown, other sub-rows and a trend line.
+ *
+ * Direct and indirect figures are shown side by side, not added together: the
+ * trackers set a target for each, and adding them may double count people.
  */
-export function IndicatorCard({ indicator: i, showDisaggregation = false, showTrend = false }: { indicator: Indicator; showDisaggregation?: boolean; showTrend?: boolean }) {
+export function IndicatorCard({
+  indicator: i,
+  showDisaggregation = false,
+  showTrend = false,
+  context,
+  children,
+}: {
+  indicator: Indicator;
+  showDisaggregation?: boolean;
+  showTrend?: boolean;
+  /** A line under the title, e.g. which project indicator this counts towards. */
+  context?: ReactNode;
+  /** Extra content at the bottom, e.g. the country breakdown. */
+  children?: ReactNode;
+}) {
+  const progress = progressPct(i);
+  const hasIndirect = i.countsPeople && (i.target.indirect != null || i.achieved.indirect != null);
+  const v = (n: number | null) => indicatorValue(i, n);
+
   return (
     <article className="panel indicator">
       <div className="ind-head">
         <div>
           <div className="eyebrow-sm">
-            Indicator {i.code} · Global framework ref. {i.frameworkRef ?? '—'}
+            {indicatorLabel(i)} · Global framework ref. {i.frameworkRef ?? '—'}
           </div>
           <h3 className="ind-title">{i.title}</h3>
+          {context && <p className="ind-context">{context}</p>}
         </div>
         <div className="ind-badges">
           {showTrend && <StatusBadge status={i.status} />}
           <ValidationBadge status={i.validation} />
         </div>
       </div>
+
       <div className="ind-body">
-        <dl className="ind-nums">
-          <div>
-            <dt>Baseline</dt>
-            <dd>{num(i.baseline)}</dd>
+        {i.kind === 'yes-no' ? (
+          <dl className="ind-nums">
+            <Figure label="Baseline" value={yesNoText(i.yesNo?.baseline ?? null)} />
+            <Figure label="Target" value={yesNoText(i.yesNo?.target ?? null)} />
+            <Figure label="Achieved" value={yesNoText(i.yesNo?.achieved ?? null)} />
+          </dl>
+        ) : (
+          <div className="ind-figures">
+            <dl className="ind-nums">
+              <Figure label="Baseline" value={v(i.baseline)} />
+              <Figure label={hasIndirect ? 'Direct target' : 'Target'} value={v(i.target.direct)} />
+              <Figure label={hasIndirect ? 'Direct achieved' : 'Achieved'} value={v(i.achieved.direct)} />
+            </dl>
+            {hasIndirect && (
+              <dl className="ind-nums ind-nums-sm">
+                <Figure label="Indirect target" value={v(i.target.indirect)} />
+                <Figure label="Indirect achieved" value={v(i.achieved.indirect)} />
+              </dl>
+            )}
           </div>
-          <div>
-            <dt>Target</dt>
-            <dd>{num(i.target)}</dd>
-          </div>
-          <div>
-            <dt>Achieved</dt>
-            <dd>{num(i.achieved)}</dd>
-          </div>
-        </dl>
-        {showTrend && (
+        )}
+        {showTrend && i.monthly.length > 0 && (
           <div className="ind-trend">
-            <Sparkline values={i.trend} target={i.target} />
-            <span className="note">Quarterly trend against target</span>
+            <Sparkline values={cumulativeDirect(i)} target={i.target.direct} />
+            <span className="note">Monthly progress{hasIndirect ? ' (direct)' : ''}, against target</span>
           </div>
         )}
       </div>
-      {i.beneficiarySplit !== 'none' && (
-        <dl className="disagg">
-          <div>
-            <dt>{i.beneficiarySplit === 'direct-only' ? 'Direct only' : 'Direct'}</dt>
-            <dd>{num(i.direct)}</dd>
-          </div>
-          {i.beneficiarySplit === 'direct-indirect' && (
-            <div>
-              <dt>Indirect</dt>
-              <dd>{num(i.indirect)}</dd>
-            </div>
-          )}
-        </dl>
+
+      {i.kind !== 'yes-no' && (
+        <div className="ind-progress">
+          <ProgressBar value={progress} label="Achieved against target" />
+          <span className="note">{pctText(progress)} of {hasIndirect ? 'direct ' : ''}target</span>
+        </div>
       )}
+
       {showDisaggregation && i.disaggregation && (
         <dl className="disagg">
           {(
@@ -66,14 +92,45 @@ export function IndicatorCard({ indicator: i, showDisaggregation = false, showTr
               ['Male', i.disaggregation.men],
               ['Youth', i.disaggregation.youth],
             ] as const
-          ).map(([label, v]) => (
+          ).map(([label, g]) => (
             <div key={label}>
               <dt>{label}</dt>
-              <dd>{num(v)}</dd>
+              <dd>{groupText(g, v)}</dd>
             </div>
           ))}
         </dl>
       )}
+
+      {showDisaggregation && i.breakdown.length > 0 && (
+        <dl className="disagg">
+          {i.breakdown.map((b) => (
+            <div key={b.label}>
+              <dt>{b.label}</dt>
+              <dd>
+                {v(b.achieved.direct)} / {v(b.target.direct)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
+      {children}
     </article>
   );
+}
+
+function Figure({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+}
+
+/** "1,200 / 1,500 (80%)" for the direct figures of one group. */
+function groupText(g: GroupResult, v: (n: number | null) => string): string {
+  const d: Split = g.achieved;
+  const p = pct(d.direct, g.target.direct);
+  return `${v(d.direct)} / ${v(g.target.direct)}${p != null ? ` (${p}%)` : ''}`;
 }
