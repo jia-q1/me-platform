@@ -7,7 +7,7 @@ import type { AnalyticsTool } from '../data/types';
 const statusBadge: Record<AnalyticsTool['linkStatus'], { tone: 'good' | 'warn' | 'neutral'; label: string }> = {
   live: { tone: 'good', label: 'Live' },
   pending: { tone: 'warn', label: 'Link pending' },
-  'to-build': { tone: 'neutral', label: 'To be built' },
+  'to-build': { tone: 'neutral', label: 'Under development' },
 };
 
 /** Where to send people for tools that live inside the platform. */

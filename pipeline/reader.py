@@ -88,10 +88,16 @@ def read_tracker(path, project: dict, countries: Countries, today: date):
         issues.append(Issue(level, name, f"{sheet}!{cell}" if cell else sheet, message))
 
     wb = openpyxl.load_workbook(path, data_only=True)
-    if sheet not in wb.sheetnames:
-        issue("error", None, f"Sheet not found. Sheets in the file: {', '.join(wb.sheetnames)}")
+    # Downloading as ODS turns spaces in tab names into underscores, so treat them the same.
+    def plain(tab):
+        return tidy_text(tab.replace("_", " ")).lower()
+
+    found = [t for t in wb.sheetnames if plain(t) == plain(sheet)]
+    if len(found) != 1:
+        problem = "Sheet not found" if not found else "More than one sheet has this name"
+        issue("error", None, f"{problem}. Sheets in the file: {', '.join(wb.sheetnames)}")
         return rows, issues, months
-    ws = wb[sheet]
+    ws = wb[found[0]]
 
     # ---- Find the columns from the headers, rather than assuming fixed letters ----
     cols: dict[str, int] = {}
@@ -132,7 +138,8 @@ def read_tracker(path, project: dict, countries: Countries, today: date):
     project_ind: Indicator | None = None  # the current project-level indicator
     current: Indicator | None = None      # the indicator the next breakdown rows belong to
     seq = 0                               # numbers uncoded project indicators
-    seen: dict[tuple, int] = {}           # country rows already read, to spot repeats
+    in_others = False                     # below an "Others" row, where only country rows belong
+    seen:dict[tuple, int] = {}           # country rows already read, to spot repeats
 
     for r in range(4, ws.max_row + 1):
         a = ws.cell(r, 1).value
@@ -142,6 +149,7 @@ def read_tracker(path, project: dict, countries: Countries, today: date):
             output_no = int(m.group(1)) if m else None
             project_ind = current = None
             seq = 0
+            in_others = False
 
         b = ws.cell(r, 2).value
         if b is None or not str(b).strip():
@@ -162,6 +170,7 @@ def read_tracker(path, project: dict, countries: Countries, today: date):
             ind = current
         elif text.lower() == "others":
             project_ind = current = None  # country indicators below don't roll up
+            in_others = True
             continue
         elif country:
             code, title = split_code(rest)
@@ -181,6 +190,14 @@ def read_tracker(path, project: dict, countries: Countries, today: date):
                       f"If this is additional funding, add its label to [additional_funding] "
                       f"in pipeline/config/countries.toml.")
             seen[key] = r
+        elif in_others and project["uncoded_rows"] == "indicator" and not starts_with_code(text):
+            # Usually an overwritten label. Reading it as a project indicator would make the
+            # country rows below it count towards an indicator that doesn't exist.
+            issue("error", f"B{r}",
+                  f"The label is {text!r}, but a row under \"Others\" should start with a country name. "
+                  f"The label may have been typed over. Row not used.")
+            project_ind = current = None
+            continue
         elif starts_with_code(text) or project["uncoded_rows"] == "indicator":
             code, title = split_code(text)
             if code is None:

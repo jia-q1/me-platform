@@ -23,6 +23,10 @@ The workbooks hold **results only**: no budget, expenditure, risks or funding da
 
 **Local real-data preview:** the pipeline also writes `data/out/dataset.json` in the `types.ts` shape (`pipeline/build.py`). `npm run dev:data` (Vite mode `localdata`) serves that file at `/local-data/dataset.json` through a dev-only middleware in `vite.config.ts`, and `api.ts` reads it. The production build never contains it. `npm run dev` and Vercel use the sample data. The owner wants this **local only for now: don't commit or push without asking.** The "on track", "submitted" and validation rules in `build.py` are provisional.
 
+**Still to come (colleague's message, 24 Nov 2026):** financials (a UNDP colleague manages them for all three projects; owner will come back to this), map geocodes (being consolidated from COs), access to the latest REVIVE 1 tracker. Risk registry and trends and gaps are "under development" on UNDP's side. RAPIDA and Impact Dashboard links are on `/analytics` (RAPIDA is a UNDP SharePoint page).
+
+**Don't load CSV exports of the trackers.** They hold displayed values: decimals are rounded (a 0.8 target became 1) and zeros shown as "-" become blank. Ask for the `.xlsx`.
+
 ## Sign-in (Nov 2026)
 One shared username and password for the whole site, checked on the server. Nothing is sent before sign-in. The logic is in `server/auth.ts`. On Vercel it runs from `middleware.ts` (Vercel Routing Middleware, uses `@vercel/functions`). Locally, `loginGate` in `server/local.ts` runs it.
 - Credentials come from `SITE_USERNAME` / `SITE_PASSWORD`: locally in `.env.local` (gitignored), on Vercel in Project → Settings → Environment Variables. **Never put them in code or commit them.** If they're missing on Vercel, the site shows "Sign-in is not set up".
@@ -89,7 +93,7 @@ npm run build    # typecheck + production build (sample data only)
 - **Pillar vs output:** the purpose note tracks spending "by country, output and pillar", so pillars are probably a separate thing from outputs. The real pillars aren't known. The sample data reuses the output names as pillars, which is why "Expenditure by pillar" and "Expenditure by output" on the donor page show the same figures. Keep both charts until this is answered.
 
 ## Other to-dos
-Impact Dashboard / Earth Engine layer on the map; approved basemap (UN boundaries); the Period selector doesn't filter data yet; "Generate report draft" buttons are stubs; RAPIDA/Impact Dashboard URLs; risk registry beyond the simple risk form; trends and gaps; a "data issues" page and an approval (validation) step, ideas 3 and 4 from the brainstorm.
+Impact Dashboard / Earth Engine layer on the map; approved basemap (UN boundaries); the Period selector doesn't filter data yet; "Generate report draft" buttons are stubs; risk registry beyond the simple risk form; trends and gaps; a "data issues" page and an approval (validation) step, ideas 3 and 4 from the brainstorm.
 
 ## Hosting (not urgent)
 Code lives in this private GitHub repo for now. When the site needs sharing: the easiest option is **Cloudflare Pages + Cloudflare Access** (email one-time code limited to `@undp.org`, free up to 50 users). The more official option is **Azure Static Web Apps + UNDP Microsoft (Entra ID) sign-in**, which needs the Standard plan and UNDP IT to register the app. Before putting real Quantum figures on a host outside UNDP, check with UNDP IT. Nothing in the code depends on this choice.
