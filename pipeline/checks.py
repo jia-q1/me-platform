@@ -7,7 +7,9 @@ from cleaning import fmt
 from reader import Issue
 
 
-def run_checks(rows: list[dict]) -> list[Issue]:
+def run_checks(rows: list[dict], recalculated: set[str] = frozenset()) -> list[Issue]:
+    """`recalculated`: names of projects whose project-level totals the platform works out
+    itself (totals = "recalculate"), so the sheet's project-level targets aren't checked."""
     issues: list[Issue] = []
 
     # Index the figures we need.
@@ -41,7 +43,7 @@ def run_checks(rows: list[dict]) -> list[Issue]:
             has_country.add((project, output, code, measure))
     for (project, output, code, country, _, _, breakdown, measure), v in targets.items():
         k = (project, output, code, measure)
-        if country is None and breakdown == "total" and k in has_country:
+        if country is None and breakdown == "total" and k in has_country and project not in recalculated:
             if abs(v - country_sum[k]) > 0.5:
                 issues.append(Issue("warning", project, sources[(project, output, code, None, None, None, "total", measure)],
                                     f"Project target {fmt(v)} for indicator {code} ({measure.replace('_', ' ')}) "
@@ -52,6 +54,8 @@ def run_checks(rows: list[dict]) -> list[Issue]:
         *ind, breakdown, measure = key
         if breakdown != "total" or not v:
             continue
+        if ind[0] in recalculated and ind[3] is None:
+            continue  # project-level row: its targets are recalculated from the countries
         f = targets.get(tuple(ind) + ("female", measure))
         m = targets.get(tuple(ind) + ("male", measure))
         if f is not None and m is not None and (f or m) and abs(f + m - v) > 0.5:

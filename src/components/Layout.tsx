@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
-import { isLocalRealData, isSampleData, reloadData } from '../data/api';
+import { getDataMode, isOnline, reloadData } from '../data/api';
 import { updatesAvailable } from '../data/updates';
+import { useData } from '../data/useData';
 
 const NAV = [
   { to: '/', label: 'Home', end: true },
@@ -15,6 +16,7 @@ const NAV = [
 export function Layout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const updatedAt = useDataUpdates();
+  const mode = useData(() => getDataMode(), [pathname]).data;
 
   // Start each new screen at the top, like a normal page load.
   useEffect(() => {
@@ -26,14 +28,24 @@ export function Layout({ children }: { children: ReactNode }) {
       <a href="#main" className="skip">
         Skip to content
       </a>
-      {isSampleData && (
+      {mode === 'sample' && (
         <div className="sample-banner" role="note">
           <div className="in">
-            <strong>Sample data.</strong> All names and figures are placeholders until the data pipeline is connected.
+            <strong>Sample data.</strong>{' '}
+            {isOnline ? (
+              <>
+                All names and figures are placeholders: no real data has been published yet.{' '}
+                <Link to="/update" className="banner-link">
+                  Publish the spreadsheets
+                </Link>
+              </>
+            ) : (
+              'All names and figures are placeholders until the data pipeline is connected.'
+            )}
           </div>
         </div>
       )}
-      {isLocalRealData && (
+      {mode === 'local' && (
         <div className="sample-banner" role="note">
           <div className="in">
             <strong>Real tracker data, local preview only.</strong> Budgets and funding aren't in the trackers yet. "On track" uses a

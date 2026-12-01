@@ -11,14 +11,19 @@
 #                  "indicator" = a project-level indicator (JSB writes them like this)
 #                  "breakdown" = a sub-row of the country indicator above it, such as an
 #                                infrastructure type or a district (REVIVE 1 and 2)
+#   totals       (optional) "recalculate" = don't trust the sheet's own totals: a project
+#                indicator's targets (and its female/male/youth targets) are the sum of its
+#                countries' targets, and the sheet's Total column isn't checked. Without it,
+#                project targets are taken from the project row of the sheet.
 
 [[project]]
 id = "jsb"
 name = "JSB Global Project"
 file = "JSB Global Project Master Monitoring*.xlsx"
 sheet = "Master Results Tracker"
-first_month = "2026-04"   # April 2026 to April 2027
+first_month = "2026-04"   # April 2026 to April 2027 (UNDP also calls it "Global JSB 2025")
 uncoded_rows = "indicator"
+totals = "recalculate"    # owner, 30 Nov 2026: "don't trust the totals, recalculate them"
 
 [[project]]
 id = "revive-1"

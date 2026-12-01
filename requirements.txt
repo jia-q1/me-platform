@@ -1,0 +1,2 @@
+# Python packages for the Vercel function api/process.py (same as pipeline/requirements.txt).
+openpyxl>=3.1

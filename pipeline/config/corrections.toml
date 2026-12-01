@@ -1,0 +1,31 @@
+# Known problems in the trackers that the platform works around, so they don't block
+# every update. The tracker should still be fixed at the source when possible.
+
+# ---------------------------------------------------------------------------
+# Labels that were typed over in the tracker.
+#
+#   project  the id from projects.toml
+#   cell     the cell in the Master Results Tracker sheet
+#   was      what the cell says now (the correction is only used while it still says this,
+#            so once the tracker is fixed, or the rows move, this does nothing)
+#   now      what it should say
+# ---------------------------------------------------------------------------
+
+[[label]]
+project = "jsb"
+cell = "B111"     # copied from the Somalia tab, cell B73
+was = "ac"
+now = "Somalia 1.5 Number of district level stabilization and governance action plans developed"
+
+# ---------------------------------------------------------------------------
+# Warnings already looked at and accepted. They are left out of the report.
+#
+#   project  the id from projects.toml
+#   cell     the cell the warning points to
+#   note     who decided, when and why
+# ---------------------------------------------------------------------------
+
+[[accepted]]
+project = "revive-2"
+cell = "E17"
+note = "Owner, 30 Nov 2026: the project indirect target leaves out Sudan (El Obeid)'s 2,600 on purpose."

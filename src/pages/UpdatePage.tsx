@@ -21,6 +21,7 @@ import {
   saveRisk,
   saveSite,
   updatesAvailable,
+  updatesOnline,
   uploadPhoto,
   whereLabel,
   type Change,
@@ -154,6 +155,7 @@ function SpreadsheetsTab() {
   const load = useCallback(() => getStatus().then(setStatus, (e: Error) => setError(e.message)), []);
   useEffect(() => {
     void load();
+    if (updatesOnline) return; // nothing changes by itself on the published site
     const t = window.setInterval(load, 8000);
     return () => window.clearInterval(t);
   }, [load]);
@@ -174,12 +176,22 @@ function SpreadsheetsTab() {
   if (error) return <div className="state state-error">{error}</div>;
   if (!status) return <div className="state">Loading…</div>;
   const report = status.report;
+  const online = !!status.online;
 
   return (
     <>
+      <HowToUpdate open={!report} />
       <Panel
         title="Data in the platform now"
-        aside={status.running ? <Badge tone="info">Updating…</Badge> : report ? <span>Updated {when(report.generatedAt)}</span> : null}
+        aside={
+          status.running ? (
+            <Badge tone="info">Updating…</Badge>
+          ) : report ? (
+            <span>
+              {online ? 'Published' : 'Updated'} {when(online ? status.lastRun?.at : report.generatedAt)}
+            </span>
+          ) : null
+        }
       >
         {status.lastRun && !status.lastRun.ok && (
           <div className="alert alert-bad" role="alert">
@@ -188,10 +200,14 @@ function SpreadsheetsTab() {
           </div>
         )}
         {!report ? (
-          <Empty>No data has been read yet.</Empty>
+          <Empty>
+            {online
+              ? 'Nothing has been published yet, so the platform shows sample data. To start, upload the spreadsheets of all three projects below.'
+              : 'No data has been read yet.'}
+          </Empty>
         ) : (
           <>
-            {status.lastRun?.ok && (
+            {status.lastRun?.ok && !online && (
               <p className="muted" style={{ marginTop: 0 }}>
                 Last updated {triggerLabel[status.lastRun.trigger] ?? ''}.
               </p>
@@ -202,7 +218,7 @@ function SpreadsheetsTab() {
                   <tr>
                     <th>Project</th>
                     <th>Spreadsheet</th>
-                    <th>Last saved</th>
+                    {!online && <th>Last saved</th>}
                     <th className="num">Figures read</th>
                   </tr>
                 </thead>
@@ -211,7 +227,7 @@ function SpreadsheetsTab() {
                     <tr key={f.projectId}>
                       <td>{f.project}</td>
                       <td>{f.file ?? <span className="text-bad">Missing: {f.message}</span>}</td>
-                      <td>{f.modified ? when(f.modified) : '—'}</td>
+                      {!online && <td>{f.modified ? when(f.modified) : '—'}</td>}
                       <td className="num">{num(f.figures)}</td>
                     </tr>
                   ))}
@@ -221,6 +237,7 @@ function SpreadsheetsTab() {
             <IssueSummary issues={report.issues} />
           </>
         )}
+        {!online && (
         <div className="auto-note">
           <div>
             <strong>Automatic updates are on.</strong> When a spreadsheet in{' '}
@@ -239,10 +256,48 @@ function SpreadsheetsTab() {
             {refreshing ? 'Reading…' : 'Read the spreadsheets again now'}
           </button>
         </div>
+        )}
       </Panel>
 
       <Upload current={report} onPublished={load} />
     </>
+  );
+}
+
+/** Step-by-step help, for someone who updates the platform only every few months. */
+function HowToUpdate({ open }: { open: boolean }) {
+  return (
+    <details className="panel how-to" open={open}>
+      <summary>
+        <h2 className="serif">How to update the data</h2>
+        <span className="muted">Step by step, about 10 minutes</span>
+      </summary>
+      <ol className="how-to-steps">
+        <li>
+          <strong>Download the latest spreadsheets from SharePoint</strong>, one per project, as Excel files (<code>.xlsx</code>).
+          <span className="hint-block">
+            If SharePoint only offers PDF, CSV or ODS: choose <strong>Download as ODS</strong>, open the file in Excel, then{' '}
+            <strong>File → Save As → Excel Workbook (.xlsx)</strong>, keeping the same name. Don't use CSV: it rounds some figures.
+          </span>
+        </li>
+        <li>
+          <strong>Drag them into "Upload new spreadsheets"</strong> below. You can update one project or all of them.
+        </li>
+        <li>
+          <strong>Read the check.</strong> A <span className="text-bad">red</span> box means a cell couldn't be read: ask the country
+          office to fix it in the SharePoint spreadsheet, then download and upload again. <strong>Yellow</strong> boxes are figures
+          that look odd; they can still be published, but it's worth asking about them. "What changes" lists every figure that will
+          change.
+        </li>
+        <li>
+          <strong>Press Publish.</strong> Everyone sees the new figures straight away. The previous spreadsheets are kept.
+        </li>
+        <li>
+          <strong>Risks, map sites, contacts and photos</strong> aren't in the spreadsheets: add or edit them in the other tabs above.
+        </li>
+      </ol>
+      <Note>Something looks wrong after publishing? Upload the previous spreadsheets again and publish them.</Note>
+    </details>
   );
 }
 

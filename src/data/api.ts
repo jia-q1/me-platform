@@ -3,12 +3,14 @@
  * nowhere else. The screens don't care where the data comes from, only that it is
  * shaped like the types in ./types.ts.
  *
- * Three sources:
- *  - 'mock' (default): the sample data in ./mock.ts. Used by `npm run dev` and the
- *    published site.
+ * Four sources:
+ *  - 'mock': the sample data in ./mock.ts. Used by `npm run dev`.
  *  - 'file': the real tracker data written by the pipeline to data/out/dataset.json.
  *    Only with `npm run dev:data`, on your own computer: the dev server hands the
  *    file to the browser (see vite.config.ts). It is never part of a build.
+ *  - 'online': the published site. The data published on the "Update data" page, from
+ *    /api/data (server/online.ts), after sign-in. Until something is published, the
+ *    sample data is shown with a note saying so.
  *  - 'api': a future server. Set VITE_DATA_SOURCE=api and VITE_API_BASE_URL (see
  *    .env.example) and fill in the fetch paths below.
  *
@@ -29,10 +31,11 @@ import type {
   Site,
 } from './types';
 
-type Source = 'mock' | 'file' | 'api';
+type Source = 'mock' | 'file' | 'online' | 'api';
 
 const SOURCE: Source =
-  (import.meta.env.VITE_DATA_SOURCE as Source | undefined) ?? (import.meta.env.MODE === 'localdata' ? 'file' : 'mock');
+  (import.meta.env.VITE_DATA_SOURCE as Source | undefined) ??
+  (import.meta.env.MODE === 'localdata' ? 'file' : import.meta.env.PROD ? 'online' : 'mock');
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '';
 
 /** Where the dev server serves the pipeline's output in 'file' mode. */
@@ -58,15 +61,32 @@ const mockData: Dataset = {
   analyticsTools: mock.analyticsTools,
 };
 
-let fileData: Promise<Dataset> | null = null;
+/** Where the published site gets its data in 'online' mode. */
+export const ONLINE_DATA_URL = '/api/data';
 
-/** The whole dataset, for the 'mock' and 'file' sources. Loaded once. */
+let fileData: Promise<Dataset> | null = null;
+/** 'online' only: true when nothing has been published yet and the sample data is shown. */
+let showingSample = SOURCE === 'mock';
+
+/** The whole dataset, for the 'mock', 'file' and 'online' sources. Loaded once. */
 function store(): Promise<Dataset> {
-  if (SOURCE !== 'file') return tick(mockData);
-  fileData ??= fetch(LOCAL_DATA_URL).then(async (res) => {
-    if (!res.ok) throw new Error('No local data found. Run `npm run data` first, then restart `npm run dev:data`.');
-    return (await res.json()) as Dataset;
-  });
+  if (SOURCE === 'mock' || SOURCE === 'api') return tick(mockData);
+  fileData ??=
+    SOURCE === 'file'
+      ? fetch(LOCAL_DATA_URL).then(async (res) => {
+          if (!res.ok) throw new Error('No local data found. Run `npm run data` first, then restart `npm run dev:data`.');
+          return (await res.json()) as Dataset;
+        })
+      : fetch(ONLINE_DATA_URL, { cache: 'no-store' }).then(async (res) => {
+          const isJson = (res.headers.get('content-type') ?? '').includes('json');
+          if (res.status === 404 || !isJson) {
+            showingSample = true; // nothing published yet
+            return mockData;
+          }
+          if (!res.ok) throw new Error(`Couldn't load the data (${res.status}). Try again in a moment.`);
+          showingSample = false;
+          return (await res.json()) as Dataset;
+        });
   return fileData;
 }
 
@@ -156,5 +176,13 @@ export async function listAnalyticsTools(): Promise<AnalyticsTool[]> {
   return (await store()).analyticsTools ?? mock.analyticsTools;
 }
 
-export const isSampleData = SOURCE === 'mock';
 export const isLocalRealData = SOURCE === 'file';
+export const isOnline = SOURCE === 'online';
+
+/** Which data the pages are showing, for the banner at the top. */
+export async function getDataMode(): Promise<'sample' | 'local' | 'online'> {
+  if (SOURCE === 'file') return 'local';
+  if (SOURCE !== 'online') return 'sample';
+  await store().catch(() => null);
+  return showingSample ? 'sample' : 'online';
+}

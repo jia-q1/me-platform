@@ -226,9 +226,11 @@ def figures(rows: list[dict], title: str) -> dict:
     }
 
 
-def roll_up(own: dict, children: list[dict]) -> dict:
+def roll_up(own: dict, children: list[dict], recalculate: bool = False) -> dict:
     """A project indicator's results are the sum of its country indicators.
-    Its targets are the ones written on the project row of the sheet, when there are any."""
+    Its targets are the ones written on the project row of the sheet, when there are any.
+    With `recalculate` (totals = "recalculate" in projects.toml) its targets, including
+    female/male/youth, are always the sum of the country targets instead."""
     numbers = [c for c in children if c["kind"] == "number"]
     if own["kind"] == "number" and numbers:
         achieved = {"direct": None, "indirect": None}
@@ -242,19 +244,23 @@ def roll_up(own: dict, children: list[dict]) -> dict:
                 cur["indirect"] = add(cur["indirect"], m["indirect"])
         own["achieved"] = split(achieved["direct"], achieved["indirect"] if own["countsPeople"] else None)
         own["monthly"] = [dict(m, indirect=m["indirect"] if own["countsPeople"] else None) for _, m in sorted(months.items())]
-        # No target on the project row: use the sum of the country targets.
+        # No target on the project row (or recalculating): use the sum of the country targets.
         for k in ("direct", "indirect"):
-            if own["target"][k] is None and (k == "direct" or own["countsPeople"]):
+            if (recalculate or own["target"][k] is None) and (k == "direct" or own["countsPeople"]):
                 vals = [c["target"][k] for c in numbers if c["target"][k] is not None]
                 own["target"][k] = clean(sum(vals)) if vals else None
+        if own["disaggregation"] is None and recalculate and own["countsPeople"] and any(c["disaggregation"] for c in numbers):
+            empty = {"target": split(), "achieved": split()}
+            own["disaggregation"] = {g: dict(empty) for g in ("women", "men", "youth")}
         if own["disaggregation"] is not None:
             for g in ("women", "men", "youth"):
-                total = {"direct": None, "indirect": None}
-                for c in numbers:
-                    if c["disaggregation"]:
-                        for k in total:
-                            total[k] = add(total[k], c["disaggregation"][g]["achieved"][k])
-                own["disaggregation"][g]["achieved"] = split(total["direct"], total["indirect"])
+                for part in ("achieved", "target") if recalculate else ("achieved",):
+                    total = {"direct": None, "indirect": None}
+                    for c in numbers:
+                        if c["disaggregation"]:
+                            for k in total:
+                                total[k] = add(total[k], c["disaggregation"][g][part][k])
+                    own["disaggregation"][g][part] = split(total["direct"], total["indirect"])
     elif own["kind"] == "yes-no":
         answers = [(c["yesNo"] or {}).get("achieved") for c in children]
         if any(answers):
@@ -338,7 +344,7 @@ def build(rows: list[dict], projects_cfg: list[dict], countries_cfg: dict, month
             indicators = []
             for code, ind in project_inds.items():
                 children = [c for cs in by_country.values() for c in cs if c["projectIndicatorId"] == ind["id"]]
-                ind = roll_up(ind, children)
+                ind = roll_up(ind, children, p.get("totals") == "recalculate")
                 ind["status"] = status_for(ind, share_elapsed, finished)
                 indicators.append(ind)
 

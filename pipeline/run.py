@@ -50,7 +50,8 @@ def show(path: Path) -> str:
 
 
 def main(argv: list[str]) -> int:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stdout, "reconfigure"):  # not when api/process.py captures the output
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description="Read the project trackers.")
     ap.add_argument("projects", nargs="*", help="project ids to read (default: all)")
     ap.add_argument("--folder", type=Path)
@@ -67,6 +68,10 @@ def main(argv: list[str]) -> int:
     countries = Countries(countries_cfg)
     if args.projects:
         projects = [p for p in projects if p["id"] in args.projects]
+    corrections = tomllib.loads((CONFIG / "corrections.toml").read_text("utf-8"))
+    for p in projects:
+        p["label_fixes"] = {c["cell"]: c for c in corrections.get("label", []) if c["project"] == p["id"]}
+    accepted = {(p["name"], a["cell"]) for a in corrections.get("accepted", []) for p in projects if p["id"] == a["project"]}
     folder = args.folder or pick_raw_folder()
     out = args.out
     today = date.today()
@@ -93,7 +98,9 @@ def main(argv: list[str]) -> int:
         })
         print(f"  {p['name']}: {len(p_rows)} figures read from {matches[0].name}")
 
-    issues += run_checks(rows)
+    issues += run_checks(rows, {p["name"] for p in projects if p.get("totals") == "recalculate"})
+    # Warnings someone has already looked at (config/corrections.toml).
+    issues = [i for i in issues if (i.project, i.where.split("!")[-1]) not in accepted]
 
     out.mkdir(parents=True, exist_ok=True)
     # utf-8-sig so Excel shows accented characters correctly.

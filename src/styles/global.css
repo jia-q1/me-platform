@@ -94,6 +94,10 @@ input:focus-visible,
   color: #fff;
   font-size: 13px;
 }
+.sample-banner .banner-link {
+  color: #fff;
+  font-weight: 700;
+}
 .sample-banner .in {
   max-width: var(--max);
   margin: 0 auto;
@@ -1132,6 +1136,45 @@ button:disabled {
 }
 
 /* ---------- Update data page ---------- */
+
+.how-to {
+  margin-bottom: 24px;
+}
+.how-to summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+.how-to summary::-webkit-details-marker {
+  display: none;
+}
+.how-to summary h2 {
+  font-size: 20px;
+  color: var(--undp);
+}
+.how-to summary h2::before {
+  content: '▸ ';
+}
+.how-to[open] summary h2::before {
+  content: '▾ ';
+}
+.how-to-steps {
+  margin: 16px 0 0;
+  padding-left: 22px;
+  font-size: 15px;
+}
+.how-to-steps li {
+  margin: 10px 0;
+}
+.hint-block {
+  display: block;
+  font-size: 14px;
+  color: var(--muted);
+  margin-top: 4px;
+}
 
 button.tab {
   background: none;

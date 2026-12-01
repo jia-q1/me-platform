@@ -158,6 +158,9 @@ def read_tracker(path, project: dict, countries: Countries, today: date):
             issue("warning", f"B{r}", f"Indicator column contains the number {b}. Row skipped.")
             continue
         text = tidy_text(b)
+        fix = project.get("label_fixes", {}).get(f"B{r}")  # from config/corrections.toml
+        if fix and text.lower() == tidy_text(fix["was"]).lower():
+            text = tidy_text(fix["now"])
 
         breakdown = "total"
         country, funding, rest = countries.match_prefix(text)
@@ -247,7 +250,7 @@ def read_tracker(path, project: dict, countries: Countries, today: date):
                 sums[measure] += v or 0
 
         # The sheet's own Total column should equal the sum of the months.
-        if total_col:
+        if total_col and project.get("totals") != "recalculate":
             for measure, col in (("direct", total_col), ("indirect", total_col + 1)):
                 tv, _, _ = parse_value(ws.cell(r, col).value)
                 if tv is not None and abs(tv - sums[measure]) > 0.5:

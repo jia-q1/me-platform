@@ -1,12 +1,17 @@
 /**
- * The "Update data" page talks to the local dev server through these functions
- * (server/local.ts). They only work with `npm run dev:data`. On the published site there is
- * no server to save to yet, so the page says so instead.
+ * The "Update data" page talks to a server through these functions:
+ *  - `npm run dev:data`: the local dev server (server/local.ts), at /local-api/
+ *  - the published site: the Vercel functions (server/online.ts), at /api/update/
+ * Both answer the same requests in the same way. With `npm run dev` (sample data) there is
+ * nothing to save to, so the page says so instead.
  */
-import { isLocalRealData, reloadData } from './api';
+import { isLocalRealData, isOnline, reloadData } from './api';
 import type { Contact, RiskLevel, Site } from './types';
 
-export const updatesAvailable = isLocalRealData;
+export const updatesAvailable = isLocalRealData || isOnline;
+/** On the published site: no automatic updates from a folder, only uploads. */
+export const updatesOnline = isOnline;
+const BASE = isOnline ? '/api/update' : '/local-api';
 
 export interface Issue {
   level: 'error' | 'warning';
@@ -54,6 +59,8 @@ export interface LastRun {
 }
 
 export interface Status {
+  /** True on the published site. */
+  online?: boolean;
   running: boolean;
   lastRun: LastRun | null;
   watching: string[];
@@ -125,28 +132,55 @@ const changed = <T,>(v: T): T => {
   return v;
 };
 
-export const getStatus = () => call<Status>('/local-api/status');
-export const refreshNow = () => call<{ lastRun: LastRun | null }>('/local-api/refresh', { method: 'POST' }).then(changed);
+export const getStatus = () => call<Status>(`${BASE}/status`);
+export const refreshNow = () => call<{ lastRun: LastRun | null }>(`${BASE}/refresh`, { method: 'POST' }).then(changed);
+
+/** The published site accepts up to 4.5 MB per request, so the spreadsheets are checked against that. */
+const MAX_UPLOAD = 4_000_000;
 
 export async function checkFiles(files: File[]): Promise<CheckResult> {
   const payload = await Promise.all(files.map(async (f) => ({ name: f.name, data: await toBase64(f) })));
-  return call<CheckResult>('/local-api/check', { method: 'POST', body: { files: payload } });
+  const size = payload.reduce((n, f) => n + f.data.length, 0);
+  if (isOnline && size > MAX_UPLOAD) throw new Error('These files are too large to upload together. Upload them one at a time.');
+  return call<CheckResult>(`${BASE}/check`, { method: 'POST', body: { files: payload } });
 }
-export const publishUpload = (id: string) => call<{ folder: string; lastRun: LastRun | null }>('/local-api/publish', { method: 'POST', body: { id } }).then(changed);
-export const discardUpload = (id: string) => call('/local-api/discard', { method: 'POST', body: { id } });
+export const publishUpload = (id: string) => call<{ folder: string; lastRun: LastRun | null }>(`${BASE}/publish`, { method: 'POST', body: { id } }).then(changed);
+export const discardUpload = (id: string) => call(`${BASE}/discard`, { method: 'POST', body: { id } });
 
-export const getManual = () => call<Manual>('/local-api/manual');
-export const saveRisk = (r: Omit<ManualRisk, 'id'> & { id?: string }) => call<ManualRisk>('/local-api/manual/risks', { method: 'PUT', body: r }).then(changed);
-export const saveSite = (s: Omit<ManualSite, 'id'> & { id?: string }) => call<ManualSite>('/local-api/manual/sites', { method: 'PUT', body: s }).then(changed);
-export const savePhotoDetails = (p: Omit<ManualPhoto, 'file'>) => call<ManualPhoto>('/local-api/manual/photos', { method: 'PUT', body: p }).then(changed);
-export const deleteItem = (kind: 'risks' | 'sites' | 'photos', id: string) => call(`/local-api/manual/${kind}/${id}`, { method: 'DELETE' }).then(changed);
-export const saveContacts = (c: Manual['contacts']) => call<Manual['contacts']>('/local-api/contacts', { method: 'PUT', body: c }).then(changed);
+export const getManual = () => call<Manual>(`${BASE}/manual`);
+export const saveRisk = (r: Omit<ManualRisk, 'id'> & { id?: string }) => call<ManualRisk>(`${BASE}/manual/risks`, { method: 'PUT', body: r }).then(changed);
+export const saveSite = (s: Omit<ManualSite, 'id'> & { id?: string }) => call<ManualSite>(`${BASE}/manual/sites`, { method: 'PUT', body: s }).then(changed);
+export const savePhotoDetails = (p: Omit<ManualPhoto, 'file'>) => call<ManualPhoto>(`${BASE}/manual/photos`, { method: 'PUT', body: p }).then(changed);
+export const deleteItem = (kind: 'risks' | 'sites' | 'photos', id: string) => call(`${BASE}/manual/${kind}/${id}`, { method: 'DELETE' }).then(changed);
+export const saveContacts = (c: Manual['contacts']) => call<Manual['contacts']>(`${BASE}/contacts`, { method: 'PUT', body: c }).then(changed);
+
+/**
+ * Photos are made smaller before upload (longest side 1600 px, JPEG), so they load quickly
+ * and fit the published site's upload limit. If that fails, the original is sent.
+ */
+async function shrink(file: File): Promise<{ name: string; data: string }> {
+  try {
+    const img = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.85));
+    if (!blob) throw new Error('no blob');
+    return { name: file.name.replace(/\.\w+$/, '') + '.jpg', data: await toBase64(new File([blob], 'photo.jpg')) };
+  } catch {
+    return { name: file.name, data: await toBase64(file) };
+  }
+}
 
 export async function uploadPhoto(file: File, details: { caption: string; countryId: string; projectId: string; date: string }) {
-  return call<ManualPhoto>('/local-api/photos', { method: 'POST', body: { name: file.name, data: await toBase64(file), ...details } }).then(changed);
+  const photo = await shrink(file);
+  if (isOnline && photo.data.length > MAX_UPLOAD) throw new Error('This photo is too large. Use a smaller version.');
+  return call<ManualPhoto>(`${BASE}/photos`, { method: 'POST', body: { ...photo, ...details } }).then(changed);
 }
 
-export const photoUrl = (p: ManualPhoto) => `/local-data/photos/${p.file}`;
+export const photoUrl = (p: ManualPhoto) => (isOnline ? `/api/photo/${p.file}` : `/local-data/photos/${p.file}`);
 
 /** "JSB!R14" → "tab “JSB”, cell R14" */
 export function whereLabel(where: string): string {

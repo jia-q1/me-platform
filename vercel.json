@@ -1,4 +1,12 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "functions": {
+    "api/process.py": { "maxDuration": 60, "includeFiles": "pipeline/**" },
+    "api/update.ts": { "maxDuration": 60 }
+  },
+  "rewrites": [
+    { "source": "/api/data", "destination": "/api/update?route=data" },
+    { "source": "/api/photo/:file", "destination": "/api/update?route=photo/:file" },
+    { "source": "/api/update/:route*", "destination": "/api/update?route=:route*" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ]
 }

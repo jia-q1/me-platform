@@ -57,6 +57,10 @@ Change the settings instead:
 | "Expected the month … here" | Check `first_month` for that project in `config/projects.toml` |
 | A file wasn't found | Check the `file` name pattern in `config/projects.toml` |
 | A new project | Add a `[[project]]` block to `config/projects.toml` |
+| A label typed over in the tracker (e.g. "ac" instead of a country indicator) | Add a `[[label]]` block to `config/corrections.toml`; it only applies while the cell still has the wrong text |
+| A warning already checked and accepted | Add an `[[accepted]]` block to `config/corrections.toml` with a note saying who decided |
+| JSB totals | JSB has `totals = "recalculate"` in `config/projects.toml`: project targets are the sum of the countries' targets |
+| "No module named openpyxl" (e.g. after installing a new Python) | `python -m pip install -r pipeline/requirements.txt` |
 | "appears twice under the same indicator" (usually new additional funding, e.g. for Syria or PAPP-Gaza) | Add the label used in the tracker to `[additional_funding]` in `config/countries.toml` |
 
 Wrong figures (a total that doesn't add up, results without a target) need fixing at the

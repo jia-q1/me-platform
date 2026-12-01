@@ -17,11 +17,13 @@ Results come from three Excel tracker workbooks, one per project, all built on t
 - **Targets come from the "Master Results Tracker" sheet.** Ignore the "Chapeau Results" revised targets.
 - Monthly results come from **country rows only**. The sheets' project-level result rows and Total columns have formula errors.
 - A 0 in a past month means "not yet achieved". Treat it as a real zero.
+- **JSB: don't trust the sheet's totals** (30 Nov 2026). Project-level targets, including female/male/youth, are the sum of the country targets (`totals = "recalculate"` in `projects.toml`). The sheet's Total column isn't checked. Trust the new numbers as they come. "Global JSB 2025" in UNDP emails is the same project.
+- **REVIVE 2 E17:** the project indirect target leaving out El Obeid's 2,600 is intended. Accepted in `pipeline/config/corrections.toml`, which also repairs typed-over labels (JSB B111 "ac" → Somalia 1.5) so they don't block updates.
 - **Additional funding is reported under one country.** "Sudan (El Obeid)" is extra funding for Sudan, not a separate country. Syria and PAPP-Gaza will get additional funding too. Labels are listed under `[additional_funding]` in `pipeline/config/countries.toml`, and the tidy table keeps them in a `funding` column.
 
 The workbooks hold **results only**: no budget, expenditure, risks or funding data. Each project has its **own outputs and KPIs**, with two levels: the project indicator, and each CO's own indicator under it. Direct and indirect targets are set separately. `types.ts` and the sample data in `mock.ts` follow this shape (Nov 2026).
 
-**Local real-data preview:** the pipeline also writes `data/out/dataset.json` in the `types.ts` shape (`pipeline/build.py`). `npm run dev:data` (Vite mode `localdata`) serves that file at `/local-data/dataset.json` through a dev-only middleware in `vite.config.ts`, and `api.ts` reads it. The production build never contains it. `npm run dev` and Vercel use the sample data. The owner wants this **local only for now: don't commit or push without asking.** The "on track", "submitted" and validation rules in `build.py` are provisional.
+**Local real-data preview:** the pipeline also writes `data/out/dataset.json` in the `types.ts` shape (`pipeline/build.py`). `npm run dev:data` (Vite mode `localdata`) serves that file at `/local-data/dataset.json` through a dev-only middleware in `vite.config.ts`, and `api.ts` reads it. The production build never contains real data: the published site loads it after sign-in from Vercel storage (see Hosting decision). `npm run dev` uses the sample data. **Don't commit or push without asking.** The "on track", "submitted" and validation rules in `build.py` are provisional.
 
 **Still to come (colleague's message, 24 Nov 2026):** financials (a UNDP colleague manages them for all three projects; owner will come back to this), map geocodes (being consolidated from COs), access to the latest REVIVE 1 tracker. Risk registry and trends and gaps are "under development" on UNDP's side. RAPIDA and Impact Dashboard links are on `/analytics` (RAPIDA is a UNDP SharePoint page).
 
@@ -35,7 +37,7 @@ One shared username and password for the whole site, checked on the server. Noth
 - The Vercel middleware is untested until it's pushed: check the live site after the first push.
 
 ## Update data page (`/update`, Nov 2026)
-Owner's choice, ideas 1, 2 and 5 from a brainstorm about non-technical users. It works with `npm run dev:data` only. Elsewhere the page says updating isn't available yet, and the menu link is hidden. The server side is `localData` in `server/local.ts`. The client is `src/data/updates.ts`.
+Owner's choice, ideas 1, 2 and 5 from a brainstorm about non-technical users. It works with `npm run dev:data` (server: `localData` in `server/local.ts`, at `/local-api/`) and on the published site (server: `server/online.ts`, at `/api/update/`). Both answer the same requests. Form logic shared by both is in `server/manual.ts`. The client is `src/data/updates.ts`. With `npm run dev` (sample data) the page says updating isn't available. It has a "How to update the data" guide for the occasional updater.
 1. **Automatic updates:** the dev server watches `data/raw/` (and `TRACKERS_FOLDER`, e.g. a OneDrive-synced SharePoint folder) and re-runs the pipeline. Open pages get a "New data arrived" banner (Vite HMR custom event `cbme:data-updated`).
 2. **Upload → check → publish:** uploads go to `data/staging/<id>/`. The pipeline runs there with `--folder/--out/--compare`, and the page shows `report.json` and `changes.json`. Publish copies the files to `data/raw/<today>/` and re-runs. Publishing is blocked while there are errors.
 3. **Forms:** risks, map sites, contacts and photos are saved to `data/manual/`. The dev server merges them into `dataset.json` when serving it. They aren't part of the pipeline.
@@ -95,7 +97,19 @@ npm run build    # typecheck + production build (sample data only)
 ## Other to-dos
 Impact Dashboard / Earth Engine layer on the map; approved basemap (UN boundaries); the Period selector doesn't filter data yet; "Generate report draft" buttons are stubs; risk registry beyond the simple risk form; trends and gaps; a "data issues" page and an approval (validation) step, ideas 3 and 4 from the brainstorm.
 
-## Hosting (not urgent)
+## Hosting decision (30 Nov 2026)
+Owner: **stay on Vercel. Everyone sees the same thing (no per-person access). A non-technical person updates the data every few months.** The owner agreed to put the real data online behind the shared password, and to keep that password.
+
+**Built (Nov 2026):** the Update data page works on the published site.
+- `api/update.ts`: a Node function connecting `server/online.ts` to **Vercel Blob (a private store**: needs `BLOB_READ_WRITE_TOKEN`, set by Vercel when the store is connected).
+- `api/process.py`: a Python function running `pipeline/run.py` on the uploaded and current spreadsheets. `vercel.json` adds `includeFiles: pipeline/**`. Root `requirements.txt` installs openpyxl.
+- `vercel.json` rewrites `/api/data`, `/api/photo/:file` and `/api/update/:route*` to `api/update?route=…`. The SPA rewrite skips `/api/`.
+- In storage: `state.json` (what's published), `published/<id>/dataset.json`, `raw/<id>/*.xlsx` (history), `staging/<id>/` (checked but not published, cleaned after a day), `manual.json`, `photos/`.
+- Production builds read `/api/data` (`SOURCE = 'online'` in `api.ts`). Until something is published they show the sample data, with a banner linking to Update data.
+- There are no automatic folder updates online. Uploads only. A request is limited to 4.5 MB, so photos are shrunk in the browser first.
+- Tested locally with a stand-in for Vercel (folder store and the real Python handler), not on Vercel itself. The first deploy needs checking.
+
+## Hosting (earlier notes)
 Code lives in this private GitHub repo for now. When the site needs sharing: the easiest option is **Cloudflare Pages + Cloudflare Access** (email one-time code limited to `@undp.org`, free up to 50 users). The more official option is **Azure Static Web Apps + UNDP Microsoft (Entra ID) sign-in**, which needs the Standard plan and UNDP IT to register the app. Before putting real Quantum figures on a host outside UNDP, check with UNDP IT. Nothing in the code depends on this choice.
 
 The planning board also lists **SharePoint** as a constraint, and **Power BI** and **"HTML on sharepoint"** under licences and software. Find out whether these are requirements before choosing a host. SharePoint Online often won't run an uploaded web app like this one, so check with UNDP IT early.

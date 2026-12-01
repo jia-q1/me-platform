@@ -18,7 +18,8 @@ import { copyFile, mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Plugin } from 'vite';
-import { configFromEnv, gate } from './auth';
+import { configFromEnv, gate } from './auth.js';
+import { applyItem, cleanContacts, emptyManual, HttpError, mergeManual, newId, photoDetails, photoExt, PHOTO_TYPES, text, type Manual } from './manual.js';
 
 type Env = Record<string, string>;
 
@@ -40,15 +41,6 @@ function readBody(req: IncomingMessage, limit: number): Promise<Buffer> {
     req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
-}
-
-class HttpError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-  }
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown) {
@@ -91,16 +83,7 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-const lastLines = (text: string, n = 6) => text.trim().split(/\r?\n/).slice(-n).join('\n');
-
-// Short, cleaned-up text from a form.
-const text = (v: unknown, max = 500): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
-const optText = (v: unknown, max = 500): string | undefined => text(v, max) || undefined;
-const numOrNull = (v: unknown): number | null => {
-  if (v === '' || v == null) return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
-};
+const lastLines = (s: string, n = 6) => s.trim().split(/\r?\n/).slice(-n).join('\n');
 
 // ---------------------------------------------------------------------------
 // Sign-in (local)
@@ -150,23 +133,6 @@ interface ProjectCfg {
   name: string;
   file: string;
 }
-
-interface Contact {
-  name: string;
-  title: string;
-  email: string;
-}
-
-interface Manual {
-  risks: { id: string; countryId: string; title: string; level: string; owner?: string; mitigation?: string; nextReview?: string }[];
-  sites: { id: string; name: string; countryId: string; projectId: string; outputId?: string; lat: number; lng: number; peopleReached: number | null }[];
-  photos: { id: string; file: string; caption: string; countryId: string | null; projectId: string | null; date: string | null }[];
-  contacts: { portfolio: Contact | null; projects: Record<string, Contact> };
-}
-
-const emptyManual = (): Manual => ({ risks: [], sites: [], photos: [], contacts: { portfolio: null, projects: {} } });
-
-const PHOTO_TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
 
 export function localData(env: Env): Plugin {
   return {
@@ -384,65 +350,18 @@ export function localData(env: Env): Plugin {
       const loadManual = async (): Promise<Manual> => ({ ...emptyManual(), ...((await readJson<Partial<Manual>>(manualFile)) ?? {}) });
       const saveManual = (m: Manual) => writeJsonSafely(manualFile, m);
 
-      function cleanRisk(b: Record<string, unknown>): Manual['risks'][number] {
-        const level = text(b.level);
-        if (!text(b.countryId) || !text(b.title)) throw new HttpError(400, 'A risk needs a country and a description.');
-        if (!['high', 'medium', 'low'].includes(level)) throw new HttpError(400, 'Choose a risk level.');
-        return {
-          id: text(b.id, 40) || randomUUID().slice(0, 8),
-          countryId: text(b.countryId, 80),
-          title: text(b.title, 300),
-          level,
-          owner: optText(b.owner, 120),
-          mitigation: optText(b.mitigation, 1000),
-          nextReview: optText(b.nextReview, 10),
-        };
-      }
-
-      function cleanSite(b: Record<string, unknown>): Manual['sites'][number] {
-        const lat = numOrNull(b.lat);
-        const lng = numOrNull(b.lng);
-        if (!text(b.name) || !text(b.countryId) || !text(b.projectId)) throw new HttpError(400, 'A site needs a name, a country and a project.');
-        if (lat == null || lng == null || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new HttpError(400, 'The location is not valid.');
-        return {
-          id: text(b.id, 40) || randomUUID().slice(0, 8),
-          name: text(b.name, 160),
-          countryId: text(b.countryId, 80),
-          projectId: text(b.projectId, 80),
-          outputId: optText(b.outputId, 80),
-          lat,
-          lng,
-          peopleReached: numOrNull(b.peopleReached),
-        };
-      }
-
-      function cleanContact(b: unknown): Contact | null {
-        const c = (b ?? {}) as Record<string, unknown>;
-        const contact = { name: text(c.name, 120), title: text(c.title, 120), email: text(c.email, 160) };
-        return contact.name || contact.email ? contact : null;
-      }
-
       async function savePhoto(b: Record<string, unknown>) {
-        const ext = path.extname(text(b.name)).slice(1).toLowerCase();
-        if (!PHOTO_TYPES[ext]) throw new HttpError(400, 'Use a JPG, PNG, WebP or GIF image.');
-        const id = randomUUID().slice(0, 8);
-        const file = `${id}.${ext}`;
+        const id = newId();
+        const file = `${id}.${photoExt(b.name)}`;
         await mkdir(photoDir, { recursive: true });
         await writeFile(path.join(photoDir, file), Buffer.from(text(b.data, 40_000_000), 'base64'));
-        return { id, file, caption: text(b.caption, 300), countryId: text(b.countryId, 80) || null, projectId: text(b.projectId, 80) || null, date: text(b.date, 10) || null };
+        return { id, file, ...photoDetails(b) };
       }
 
       /** The pipeline's dataset, plus what people added through the forms. */
       async function dataset() {
         const ds = await readJson<Record<string, any>>(path.join(dirs.out, 'dataset.json'));
-        if (!ds) return null;
-        const m = await loadManual();
-        for (const c of ds.countries ?? []) c.risks = m.risks.filter((r) => r.countryId === c.id);
-        for (const p of ds.projects ?? []) p.focalPoint = m.contacts.projects[p.id] ?? null;
-        if (m.contacts.portfolio && ds.portfolio) ds.portfolio.focalPoint = m.contacts.portfolio;
-        ds.sites = m.sites;
-        ds.photos = m.photos.map(({ file, ...p }) => ({ ...p, url: `/local-data/photos/${file}` }));
-        return ds;
+        return ds ? mergeManual(ds, await loadManual(), '/local-data/photos/') : null;
       }
 
       // ---- Routes -------------------------------------------------------------
@@ -506,16 +425,7 @@ export function localData(env: Env): Plugin {
           if (p === '/local-api/contacts' && method === 'PUT') {
             const b = await body();
             const m = await loadManual();
-            const projectsIn = (b.projects ?? {}) as Record<string, unknown>;
-            m.contacts = {
-              portfolio: cleanContact(b.portfolio),
-              projects: Object.fromEntries(
-                Object.entries(projectsIn).flatMap(([id, c]) => {
-                  const contact = cleanContact(c);
-                  return contact ? [[id.slice(0, 80), contact]] : [];
-                }),
-              ),
-            };
+            m.contacts = cleanContacts(b);
             await saveManual(m);
             return sendJson(res, 200, m.contacts);
           }
@@ -528,33 +438,11 @@ export function localData(env: Env): Plugin {
           }
           const item = p.match(/^\/local-api\/manual\/(risks|sites|photos)(?:\/([\w-]+))?$/);
           if (item) {
-            const kind = item[1] as 'risks' | 'sites' | 'photos';
             const m = await loadManual();
-            if (method === 'DELETE' && item[2]) {
-              const list = m[kind] as { id: string; file?: string }[];
-              const i = list.findIndex((x) => x.id === item[2]);
-              const [gone] = i >= 0 ? list.splice(i, 1) : [];
-              if (kind === 'photos' && gone?.file) await unlink(path.join(photoDir, gone.file)).catch(() => {});
-              await saveManual(m);
-              return sendJson(res, 200, { ok: true });
-            }
-            if (method === 'PUT') {
-              const b = await body();
-              let saved: { id: string; [field: string]: unknown };
-              if (kind === 'risks') saved = cleanRisk(b);
-              else if (kind === 'sites') saved = cleanSite(b);
-              else {
-                const existing = m.photos.find((x) => x.id === text(b.id, 40));
-                if (!existing) throw new HttpError(404, 'Photo not found.');
-                saved = { ...existing, caption: text(b.caption, 300), countryId: text(b.countryId, 80) || null, projectId: text(b.projectId, 80) || null, date: text(b.date, 10) || null };
-              }
-              const list = m[kind] as { id: string }[];
-              const i = list.findIndex((x) => x.id === saved.id);
-              if (i >= 0) list[i] = saved;
-              else list.push(saved);
-              await saveManual(m);
-              return sendJson(res, 200, saved);
-            }
+            const { saved, removedFile } = applyItem(m, item[1] as 'risks' | 'sites' | 'photos', method, item[2], method === 'PUT' ? await body() : {});
+            if (removedFile) await unlink(path.join(photoDir, removedFile)).catch(() => {});
+            await saveManual(m);
+            return sendJson(res, 200, saved ?? { ok: true });
           }
           return sendJson(res, 404, { error: 'Not found.' });
         } catch (e) {

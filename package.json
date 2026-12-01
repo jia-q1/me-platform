@@ -13,6 +13,7 @@
     "data": "python pipeline/run.py"
   },
   "dependencies": {
+    "@vercel/blob": "^2.9.0",
     "@vercel/functions": "^3.11.3",
     "leaflet": "^1.9.4",
     "react": "^19.2.0",
