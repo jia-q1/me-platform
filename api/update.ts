@@ -45,14 +45,18 @@ const store: Store = {
 };
 
 const handle = createHandler(store, async (payload, request) => {
-  // The Python function is on the same site; the sign-in cookie is passed on.
-  const res = await fetch(new URL('/api/process', request.url), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json', cookie: request.headers.get('cookie') ?? '' },
-    body: JSON.stringify(payload),
-  });
-  const body = (await res.json().catch(() => ({ error: `Reading the spreadsheets failed (${res.status}).` }))) as { error?: string };
-  if (!res.ok) throw new Error(body.error ?? `Reading the spreadsheets failed (${res.status}).`);
+  // The Python function is on the same site; the sign-in cookie is passed on. Preview
+  // deployments also sit behind Vercel's own login: pass on its bypass key when there is one.
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json', cookie: request.headers.get('cookie') ?? '' };
+  const bypass = request.headers.get('x-vercel-protection-bypass') ?? process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+  if (bypass) headers['x-vercel-protection-bypass'] = bypass;
+  const res = await fetch(new URL('/api/process', request.url), { method: 'POST', headers, body: JSON.stringify(payload) });
+  const failed = `Reading the spreadsheets failed (${res.status}).`;
+  const body = (await res.json().catch(() => ({ error: failed }))) as { error?: unknown; message?: string };
+  if (!res.ok) {
+    console.error('api/process answered', res.status, JSON.stringify(body).slice(0, 500));
+    throw new Error(typeof body.error === 'string' ? body.error : body.message ? `${failed} ${body.message}` : failed);
+  }
   return body as never;
 });
 
