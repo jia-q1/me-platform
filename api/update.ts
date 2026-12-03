@@ -2,8 +2,9 @@
  * Vercel function behind the "Update data" page and the published data:
  *   /api/data, /api/photo/<file>, /api/update/<route>   (see vercel.json)
  * The logic is in server/online.ts. This file connects it to:
- *   - Vercel Blob, a private store (needs BLOB_READ_WRITE_TOKEN, added by Vercel when the
- *     store is connected to the project), and
+ *   - Vercel Blob, a private store. Connecting the store to the project sets BLOB_STORE_ID,
+ *     and the function signs in with Vercel's automatic OIDC token (older stores use
+ *     BLOB_READ_WRITE_TOKEN instead; @vercel/blob handles both), and
  *   - the Python pipeline function (api/process.py).
  * Sign-in is checked before any of this runs (middleware.ts).
  */

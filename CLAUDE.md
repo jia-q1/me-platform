@@ -101,7 +101,7 @@ Impact Dashboard / Earth Engine layer on the map; approved basemap (UN boundarie
 Owner: **stay on Vercel. Everyone sees the same thing (no per-person access). A non-technical person updates the data every few months.** The owner agreed to put the real data online behind the shared password, and to keep that password.
 
 **Built (Nov 2026):** the Update data page works on the published site.
-- `api/update.ts`: a Node function connecting `server/online.ts` to **Vercel Blob (a private store**: needs `BLOB_READ_WRITE_TOKEN`, set by Vercel when the store is connected).
+- `api/update.ts`: a Node function connecting `server/online.ts` to **Vercel Blob (a private store**: connecting it sets `BLOB_STORE_ID`, and the function uses Vercel's automatic OIDC token. Older stores use `BLOB_READ_WRITE_TOKEN`).
 - `api/process.py`: a Python function running `pipeline/run.py` on the uploaded and current spreadsheets. `vercel.json` adds `includeFiles: pipeline/**`. Root `requirements.txt` installs openpyxl.
 - `vercel.json` rewrites `/api/data`, `/api/photo/:file` and `/api/update/:route*` to `api/update?route=…`. The SPA rewrite skips `/api/`.
 - In storage: `state.json` (what's published), `published/<id>/dataset.json`, `raw/<id>/*.xlsx` (history), `staging/<id>/` (checked but not published, cleaned after a day), `manual.json`, `photos/`.

@@ -4,7 +4,7 @@
  * Needs SITE_USERNAME and SITE_PASSWORD in Vercel → Project → Settings → Environment Variables.
  */
 import { next } from '@vercel/functions';
-import { configFromEnv, gate } from './server/auth';
+import { configFromEnv, gate } from './server/auth.js'; // .js is required: Vercel runs this as plain Node ESM
 
 export default async function middleware(request: Request): Promise<Response> {
   const result = await gate(
