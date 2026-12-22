@@ -9,21 +9,21 @@ const VIEWS = [
     to: '/projects',
     icon: '▦',
     title: 'M&E by project',
-    text: 'Results against targets, outputs, disaggregated reach and delivery for each project.',
+    text: 'Results against targets for each project, by output and country, with female, male and youth breakdowns.',
     cta: 'Open projects',
   },
   {
     to: '/countries',
     icon: '◍',
     title: 'M&E by country',
-    text: 'Country status for senior management: map, results, resources, risks and reporting compliance.',
+    text: 'Each country at a glance for senior management: map, results by output, risks and photos.',
     cta: 'Open countries',
   },
   {
     to: '/funding-sources',
     icon: '◈',
     title: 'M&E by funding source',
-    text: "Contributions, expenditure by pillar and output, and where each donor's funds are delivering, including the USD 10M set-aside.",
+    text: 'What each donor contributes, the projects and countries it funds, and the reports it is owed.',
     cta: 'Open funding sources',
   },
   {
@@ -45,11 +45,11 @@ export function HomePage() {
           <div className="eyebrow eyebrow-light">Crisis Bureau · Monitoring and evaluation</div>
           <h1 className="serif">Results, resources and risk across the crisis portfolio</h1>
           <p>
-            Track results against global framework targets, link them to budget and expenditure, and draw quarterly report content
-            from validated data. One view by project, by country and by funding source.
+            Results against targets from the country offices' trackers, with budget and spending from the finance dashboard. One view
+            by project, by country and by funding source.
           </p>
           <div className="hero-actions">
-            <Link to="/countries" className="btn-w">
+            <Link to="/countries?view=map" className="btn-w">
               Open portfolio map
             </Link>
             <Link to="/projects" className="btn-wo">
@@ -66,8 +66,14 @@ export function HomePage() {
               <div className="stats-grid stats-hero">
                 <StatTile label="Active projects" value={p.activeProjects} />
                 <StatTile label="Countries" value={p.countries} />
-                <StatTile label="Budget (USD)" value={usdM(p.budget)} />
-                <StatTile label="Delivery rate" value={pctText(pct(p.expenditure, p.budget))} />
+                {p.budget != null || p.expenditure != null ? (
+                  <>
+                    <StatTile label="Budget (USD)" value={usdM(p.budget)} />
+                    <StatTile label="Delivery rate" value={pctText(pct(p.expenditure, p.budget))} />
+                  </>
+                ) : (
+                  <StatTile label="Budget and spending" value={<Link to="/finances">Finances →</Link>} sub="Finance team's dashboard" />
+                )}
               </div>
               <div className="stats-grid stats-warn">
                 <StatTile
@@ -88,13 +94,26 @@ export function HomePage() {
                       {p.focalPoint.name}, {p.focalPoint.title}
                     </div>
                     <p className="muted">
-                      M&amp;E focal point, Crisis Bureau. Contact for data questions, access and corrections:{' '}
-                      <a href={`mailto:${p.focalPoint.email}`}>{p.focalPoint.email}</a>
+                      {p.focalPoint.email ? (
+                        <>
+                          M&amp;E focal point, Crisis Bureau. Contact for data questions, access and corrections:{' '}
+                          <a href={`mailto:${p.focalPoint.email}`}>{p.focalPoint.email}</a>
+                        </>
+                      ) : (
+                        <>
+                          Add the contact person on <Link to="/update?tab=contacts">Update data → Contacts</Link>.
+                        </>
+                      )}
                     </p>
                   </div>
                 </section>
                 <section className="panel">
                   <div className="eyebrow">Next deadlines</div>
+                  {p.deadlines.length === 0 && (
+                    <p className="muted">
+                      No report dates yet. They come from the donors added on <Link to="/update?tab=donors">Update data → Donors</Link>.
+                    </p>
+                  )}
                   <ul className="deadlines">
                     {p.deadlines.map((d) => (
                       <li key={d.label}>

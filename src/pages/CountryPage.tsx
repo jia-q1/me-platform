@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { getCountry, listOutputsInCountry, listPhotos, listProjects, listSites } from '../data/api';
+import { getCountry, listAnalyticsTools, listOutputsInCountry, listPhotos, listProjects, listSites } from '../data/api';
 import { useData } from '../data/useData';
 import type { Period } from '../data/types';
-import { DemographicsPanel, MoneyOverview, OutputRow, PhotoGallery, RiskList } from '../components/blocks';
+import { AnalyticsLinks, DemographicsPanel, MoneyOverview, OutputRow, PhotoGallery, RiskList } from '../components/blocks';
 import { MapPanel } from '../components/MapPanel';
-import { Loaded, PageHeader, Panel, PendingButton, PeriodSelect, SubmissionBadge } from '../components/ui';
+import { Loaded, Note, PageHeader, Panel, PendingButton, PeriodSelect, SubmissionBadge } from '../components/ui';
 import { usdM } from '../lib/format';
 
 export function CountryPage() {
@@ -14,16 +14,21 @@ export function CountryPage() {
 
   const data = useData(
     () =>
-      Promise.all([getCountry(countryId), listOutputsInCountry(countryId), listProjects(), listSites({ countryId }), listPhotos({ countryId })]).then(
-        ([country, outputs, projects, sites, photos]) => (country ? { country, outputs, projects, sites, photos } : null),
-      ),
+      Promise.all([
+        getCountry(countryId),
+        listOutputsInCountry(countryId),
+        listProjects(),
+        listSites({ countryId }),
+        listPhotos({ countryId }),
+        listAnalyticsTools(),
+      ]).then(([country, outputs, projects, sites, photos, tools]) => (country ? { country, outputs, projects, sites, photos, tools } : null)),
     [countryId, period],
   );
 
   return (
     <div className="wrap">
       <Loaded state={data} notFound="country">
-        {({ country, outputs, projects, sites, photos }) => {
+        {({ country, outputs, projects, sites, photos, tools }) => {
           const projectName = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
           return (
             <>
@@ -51,25 +56,33 @@ export function CountryPage() {
               />
 
               <Panel title="Project locations">
-                <MapPanel
-                  sizeLabel="people reached at site"
-                  points={sites.map((s) => ({
-                    id: s.id,
-                    label: `${s.name} · ${projectName(s.projectId)}`,
-                    lat: s.lat,
-                    lng: s.lng,
-                    value: s.peopleReached,
-                    group: projectName(s.projectId),
-                    to: s.outputId ? `/countries/${country.id}/outputs/${s.outputId}` : undefined,
-                  }))}
-                />
+                {sites.length > 0 || !country.position ? (
+                  <MapPanel
+                    sizeLabel="people reached at site"
+                    points={sites.map((s) => ({
+                      id: s.id,
+                      label: `${s.name} · ${projectName(s.projectId)}`,
+                      lat: s.lat,
+                      lng: s.lng,
+                      value: s.peopleReached,
+                      group: projectName(s.projectId),
+                      to: s.outputId ? `/countries/${country.id}/outputs/${s.outputId}` : undefined,
+                    }))}
+                  />
+                ) : (
+                  <>
+                    {/* No sites yet (geocodes are being collected from the country offices): show the country itself. */}
+                    <MapPanel points={[{ id: country.id, label: country.name, lat: country.position.lat, lng: country.position.lng, value: null }]} />
+                    <Note>Project site locations will appear here once the country office's map locations are added.</Note>
+                  </>
+                )}
               </Panel>
 
               <div className="grid-2">
                 <MoneyOverview
                   budget={country.budget}
                   expenditure={country.expenditure}
-                  extra={[{ label: 'Set-aside allocation', value: usdM(country.setAsideAllocation) }]}
+                  extra={country.setAsideAllocation != null ? [{ label: 'Set-aside allocation', value: usdM(country.setAsideAllocation) }] : []}
                   footer={
                     <>
                       <div className="eyebrow" style={{ marginTop: 20 }}>
@@ -103,6 +116,8 @@ export function CountryPage() {
                   ))}
                 </div>
               )}
+
+              <AnalyticsLinks tools={tools} />
             </>
           );
         }}

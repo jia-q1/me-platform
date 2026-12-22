@@ -3,7 +3,7 @@
  */
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import type { Demographics, Indicator, Photo, ResultStatus, Risk } from '../data/types';
+import type { AnalyticsTool, Demographics, Indicator, Photo, ResultStatus, Risk } from '../data/types';
 import { date, num, pct, pctText, usdM } from '../lib/format';
 import { onTrackSummary } from '../lib/indicators';
 import { SHOW_ON_TRACK } from '../lib/settings';
@@ -15,6 +15,16 @@ export function DemographicsPanel({ data }: { data: Demographics }) {
     ['Male', data.men],
     ['Youth', data.youth],
   ];
+  if (data.total == null && rows.every(([, v]) => v == null)) {
+    return (
+      <Panel title="Demographics">
+        <Note>
+          Female, male and youth figures will show here once the "people reached" indicator is confirmed. Each indicator's own breakdown is on
+          the output pages.
+        </Note>
+      </Panel>
+    );
+  }
   return (
     <Panel title="Demographics" aside={<span>People reached: <strong>{num(data.total)}</strong></span>}>
       <div className="demo">
@@ -49,6 +59,17 @@ export function MoneyOverview({
   footer?: ReactNode;
 }) {
   const delivery = pct(expenditure, budget);
+  // No figures in the data yet: budget and spending are in the finance team's Power BI report.
+  if (budget == null && expenditure == null && extra.length === 0) {
+    return (
+      <Panel title="Overview">
+        <p className="muted" style={{ marginTop: 0 }}>
+          Budget and spending are in the finance dashboard, by country office. <Link to="/finances">Open Finances</Link>
+        </p>
+        {footer}
+      </Panel>
+    );
+  }
   return (
     <Panel title="Overview">
       <div className="stats-row">
@@ -88,6 +109,26 @@ export function RiskList({ risks }: { risks: Risk[] }) {
           </li>
         ))}
     </ul>
+  );
+}
+
+/**
+ * RAPIDA and Impact Dashboard cards. The Mural/Miro board puts them at the bottom of the
+ * country, country-output and donor pages, as well as on Analytics.
+ */
+export function AnalyticsLinks({ tools }: { tools: AnalyticsTool[] }) {
+  const shown = tools.filter((t) => (t.id === 'rapida' || t.id === 'impact-dashboard') && t.url);
+  if (shown.length === 0) return null;
+  return (
+    <div className="grid-2 analytics-links">
+      {shown.map((t) => (
+        <a key={t.id} className="tile" href={t.url!} target="_blank" rel="noreferrer">
+          <span className="tile-title serif">{t.name}</span>
+          <span className="tile-text">{t.description}</span>
+          <span className="tile-cta">Open {t.name} ↗</span>
+        </a>
+      ))}
+    </div>
   );
 }
 

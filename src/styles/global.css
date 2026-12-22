@@ -867,6 +867,11 @@ a.chip:hover {
   border-bottom-color: var(--undp);
   color: var(--undp);
 }
+/* RAPIDA and Impact Dashboard cards at the bottom of country and donor pages */
+.analytics-links {
+  margin-top: 32px;
+}
+
 /* Finances page: the Power BI report in a frame */
 .finance-note {
   margin: 0 0 16px;

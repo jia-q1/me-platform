@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { getFundingSource, listProjects } from '../data/api';
+import { getFundingSource, listAnalyticsTools, listProjects } from '../data/api';
 import { useData } from '../data/useData';
 import type { Period, ReportingObligation } from '../data/types';
+import { AnalyticsLinks } from '../components/blocks';
 import { HBars } from '../components/charts';
 import { Badge, Loaded, Note, PageHeader, Panel, PendingButton, PeriodSelect, ProgressBar, StatTile } from '../components/ui';
 import { date, num, pct, pctText, usdM, years } from '../lib/format';
@@ -27,14 +28,15 @@ export function FundingSourcePage() {
   const [period, setPeriod] = useState<Period>('since-start');
 
   const data = useData(
-    () => Promise.all([getFundingSource(sourceId), listProjects()]).then(([source, projects]) => (source ? { source, projects } : null)),
+    () =>
+      Promise.all([getFundingSource(sourceId), listProjects(), listAnalyticsTools()]).then(([source, projects, tools]) => (source ? { source, projects, tools } : null)),
     [sourceId, period],
   );
 
   return (
     <div className="wrap">
       <Loaded state={data} notFound="funding source">
-        {({ source: f, projects }) => {
+        {({ source: f, projects, tools }) => {
           const spent = pct(f.expenditure, f.contribution);
           return (
             <>
@@ -111,6 +113,7 @@ export function FundingSourcePage() {
                   <PendingButton>Generate report draft</PendingButton>
                 </Panel>
               </div>
+              <AnalyticsLinks tools={tools} />
             </>
           );
         }}

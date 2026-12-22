@@ -89,7 +89,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <footer className="site-foot">
         <div className="in">
           <span>United Nations Development Programme · Crisis Bureau</span>
-          <span>Sources: Quantum (finance), CO results submissions</span>
+          <span>Sources: country office results trackers, finance team's Power BI dashboard</span>
         </div>
       </footer>
     </>

@@ -2,7 +2,7 @@ import { Link, useSearchParams } from 'react-router';
 import { listCountries, listOutputs, listProjects, listSites } from '../data/api';
 import { useData } from '../data/useData';
 import type { Region, SubmissionStatus } from '../data/types';
-import { FilterBar, Loaded, PageHeader, Panel, SearchField, SelectField, SubmissionBadge } from '../components/ui';
+import { FilterBar, Loaded, Note, PageHeader, Panel, SearchField, SelectField, SubmissionBadge } from '../components/ui';
 import { MapPanel } from '../components/MapPanel';
 import { ViewToggle } from '../components/ViewToggle';
 import { pct, pctText, usdM } from '../lib/format';
@@ -75,20 +75,40 @@ export function CountriesPage() {
 
               {view === 'map' ? (
                 <Panel title="Portfolio map">
-                  <MapPanel
-                    sizeLabel="people reached at site"
-                    points={sites
-                      .filter((s) => filtered.some((c) => c.id === s.countryId))
-                      .map((s) => ({
-                        id: s.id,
-                        label: `${countries.find((c) => c.id === s.countryId)?.name} · ${s.name}`,
-                        lat: s.lat,
-                        lng: s.lng,
-                        value: s.peopleReached,
-                        group: projectName(s.projectId),
-                        to: `/countries/${s.countryId}`,
-                      }))}
-                  />
+                  {sites.length > 0 ? (
+                    <MapPanel
+                      sizeLabel="people reached at site"
+                      points={sites
+                        .filter((s) => filtered.some((c) => c.id === s.countryId))
+                        .map((s) => ({
+                          id: s.id,
+                          label: `${countries.find((c) => c.id === s.countryId)?.name} · ${s.name}`,
+                          lat: s.lat,
+                          lng: s.lng,
+                          value: s.peopleReached,
+                          group: projectName(s.projectId),
+                          to: `/countries/${s.countryId}`,
+                        }))}
+                    />
+                  ) : (
+                    <>
+                      {/* No project sites yet: one point per country, sized by its number of projects. */}
+                      <MapPanel
+                        sizeLabel="number of projects in the country"
+                        points={filtered
+                          .filter((c) => c.position)
+                          .map((c) => ({
+                            id: c.id,
+                            label: `${c.name} · ${c.projectIds.map(projectName).join(', ')}`,
+                            lat: c.position!.lat,
+                            lng: c.position!.lng,
+                            value: c.projectIds.length,
+                            to: `/countries/${c.id}`,
+                          }))}
+                      />
+                      <Note>Project site locations will appear once the country offices' map locations are added.</Note>
+                    </>
+                  )}
                 </Panel>
               ) : filtered.length === 0 ? (
                 <div className="empty">No countries match these filters.</div>
@@ -108,14 +128,19 @@ export function CountriesPage() {
                           </span>
                         ))}
                       </span>
-                      <span className="kv">
-                        <span>Budget (USD)</span>
-                        <strong>{usdM(c.budget)}</strong>
-                      </span>
-                      <span className="kv">
-                        <span>Delivery</span>
-                        <strong>{pctText(pct(c.expenditure, c.budget))}</strong>
-                      </span>
+                      {/* Country finance is in the Power BI report (/finances) until it's in the data. */}
+                      {countries.some((x) => x.budget != null || x.expenditure != null) && (
+                        <>
+                          <span className="kv">
+                            <span>Budget (USD)</span>
+                            <strong>{usdM(c.budget)}</strong>
+                          </span>
+                          <span className="kv">
+                            <span>Delivery</span>
+                            <strong>{pctText(pct(c.expenditure, c.budget))}</strong>
+                          </span>
+                        </>
+                      )}
                       <span className="kv">
                         <span>{SHOW_ON_TRACK ? 'Outputs on track' : 'Outputs'}</span>
                         <strong>{outputsOnTrack(c.id)}</strong>

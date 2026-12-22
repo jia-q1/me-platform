@@ -82,10 +82,16 @@ npm run build    # typecheck + production build (sample data only)
 - Demographics are female, male and youth only.
 - The "Type of infrastructure" tab shows when an output has an infrastructure breakdown.
 
+## Miro board review (Dec 2026)
+The owner's Miro board ("M&E C3RT") is the same 13 frames as `docs/mural-board.pdf`. Changes made to match it:
+- RAPIDA and Impact Dashboard cards (`AnalyticsLinks` in `blocks.tsx`) are at the bottom of the country, country-output and donor pages, as well as on `/analytics`.
+- Country-output pages show that country's photos.
+- Until geocodes arrive, maps fall back to country points (the countries map sizes them by number of projects) with a note.
+- Empty budget/spending boxes link to `/finances` instead. Pages that have no donor amounts hide those charts and figures.
+
 ## Open decisions: ask the owner, don't decide alone
 - **What the Mural toggle means.** It's implemented as List/Map. This is a guess.
-- **Clicking a location:** the Mural says it should *expand* the output section on the same page and show KPIs, **images** and progress. Currently it navigates to a separate page and there are no images.
-- **RAPIDA and Impact Dashboard cards:** the Mural puts them at the bottom of the country and donor pages. Currently they're only on `/analytics`.
+- **Clicking a location:** the Mural says it should *expand* the output section on the same page and show KPIs, **images** and progress. Currently it navigates to a separate page, which shows the photos.
 - **Funding coverage gap view**: suggested on the Mural, not built.
 - **"Humanitarian"** appears as a project on the Mural donor frame but isn't in the data.
 - **Donor attribution rule:** pro rata to funding share, or earmarked outputs only. Shown as "to be agreed".

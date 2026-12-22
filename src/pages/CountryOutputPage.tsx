@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { getCountry, getOutput, getProject, listSites } from '../data/api';
+import { getCountry, getOutput, getProject, listAnalyticsTools, listPhotos, listSites } from '../data/api';
 import { useData } from '../data/useData';
+import { AnalyticsLinks, PhotoGallery } from '../components/blocks';
 import { MapPanel } from '../components/MapPanel';
 import { IndicatorCard } from '../components/IndicatorCard';
-import { Loaded, PageHeader, Panel, ProgressBar, StatTile, StatusBadge } from '../components/ui';
+import { Loaded, Note, PageHeader, Panel, ProgressBar, StatTile, StatusBadge } from '../components/ui';
 import { num, usdM } from '../lib/format';
 import { indicatorLabel, onTrackSummary, outputLabel } from '../lib/indicators';
 import { SHOW_ON_TRACK } from '../lib/settings';
@@ -18,14 +19,14 @@ export function CountryOutputPage() {
     if (!country || !output) return null;
     const result = output.byCountry.find((r) => r.countryId === countryId);
     if (!result) return null;
-    const project = await getProject(output.projectId);
-    return { country, output, result, sites, project };
+    const [project, photos, tools] = await Promise.all([getProject(output.projectId), listPhotos({ countryId, projectId: output.projectId }), listAnalyticsTools()]);
+    return { country, output, result, sites, project, photos, tools };
   }, [countryId, outputId]);
 
   return (
     <div className="wrap">
       <Loaded state={data} notFound="output for this country">
-        {({ country, output, result, sites, project }) => {
+        {({ country, output, result, sites, project, photos, tools }) => {
           const onTrack = onTrackSummary(result.indicators);
           const rolledUp = result.indicators.filter((i) => i.projectIndicatorId !== null);
           const others = result.indicators.filter((i) => i.projectIndicatorId === null);
@@ -49,10 +50,17 @@ export function CountryOutputPage() {
               />
 
               <Panel title="Where this output is delivered">
-                <MapPanel
-                  sizeLabel="people reached at site"
-                  points={sites.map((s) => ({ id: s.id, label: `${s.name} · ${num(s.peopleReached)} people`, lat: s.lat, lng: s.lng, value: s.peopleReached }))}
-                />
+                {sites.length > 0 || !country.position ? (
+                  <MapPanel
+                    sizeLabel="people reached at site"
+                    points={sites.map((s) => ({ id: s.id, label: `${s.name} · ${num(s.peopleReached)} people`, lat: s.lat, lng: s.lng, value: s.peopleReached }))}
+                  />
+                ) : (
+                  <>
+                    <MapPanel points={[{ id: country.id, label: country.name, lat: country.position.lat, lng: country.position.lng, value: null }]} />
+                    <Note>The sites where this output is delivered will appear once the country office's map locations are added.</Note>
+                  </>
+                )}
               </Panel>
 
               <div className="grid-2">
@@ -118,6 +126,12 @@ export function CountryOutputPage() {
                   </div>
                 </>
               )}
+
+              {/* The board asks for images with the output's KPIs: photos for this country and project. */}
+              <div style={{ marginTop: 32 }}>
+                <PhotoGallery photos={photos} />
+              </div>
+              <AnalyticsLinks tools={tools} />
             </>
           );
         }}

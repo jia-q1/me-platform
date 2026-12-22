@@ -23,21 +23,24 @@ export function FundingMapPage() {
           const fundedSites = sites.filter((s) => fundedProjectIds.includes(s.projectId) && f.byCountry.some((c) => c.countryId === s.countryId));
           const total = f.byCountry.reduce((s, c) => s + (c.amount ?? 0), 0);
 
-          // One point per funded country, placed at the average of its sites.
+          // One point per funded country, placed at the average of its sites, or at the
+          // country's centre while there are no sites yet.
           const points = f.byCountry
             .map((c) => {
               const cs = fundedSites.filter((s) => s.countryId === c.countryId);
-              if (cs.length === 0) return null;
+              const centre = countries.find((x) => x.id === c.countryId)?.position;
+              if (cs.length === 0 && !centre) return null;
               return {
                 id: c.countryId,
-                label: `${countryName(c.countryId)} · ${usdM(c.amount)}`,
-                lat: cs.reduce((s, x) => s + x.lat, 0) / cs.length,
-                lng: cs.reduce((s, x) => s + x.lng, 0) / cs.length,
+                label: c.amount != null ? `${countryName(c.countryId)} · ${usdM(c.amount)}` : countryName(c.countryId),
+                lat: cs.length ? cs.reduce((s, x) => s + x.lat, 0) / cs.length : centre!.lat,
+                lng: cs.length ? cs.reduce((s, x) => s + x.lng, 0) / cs.length : centre!.lng,
                 value: c.amount,
                 to: `/countries/${c.countryId}`,
               };
             })
             .filter((p) => p !== null);
+          const amountsKnown = f.byCountry.some((c) => c.amount != null);
 
           return (
             <>
@@ -54,7 +57,7 @@ export function FundingMapPage() {
 
               <div className="grid-main">
                 <Panel title="Funded countries">
-                  <MapPanel points={points} sizeLabel="expenditure from this source" valueFormat={usdM} />
+                  <MapPanel points={points} sizeLabel={amountsKnown ? 'expenditure from this source' : undefined} valueFormat={usdM} />
                 </Panel>
                 <div className="stack">
                   <Panel title="Reach">
@@ -64,9 +67,11 @@ export function FundingMapPage() {
                       <StatTile label="Projects" value={f.projects.length} />
                     </div>
                   </Panel>
-                  <Panel title="Share of expenditure by country">
-                    <HBars rows={f.byCountry.map((c) => ({ label: countryName(c.countryId), value: pct(c.amount, total) }))} format={pctText} />
-                  </Panel>
+                  {amountsKnown && (
+                    <Panel title="Share of expenditure by country">
+                      <HBars rows={f.byCountry.map((c) => ({ label: countryName(c.countryId), value: pct(c.amount, total) }))} format={pctText} />
+                    </Panel>
+                  )}
                 </div>
               </div>
 
