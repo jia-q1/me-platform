@@ -5,7 +5,10 @@ It keeps nothing: server/online.ts sends the files in and stores what comes back
 
 POST JSON in:
   {"uploaded": [{"name": ..., "data": base64}, ...],   the new spreadsheets
-   "current":  [{"name": ..., "data": base64}, ...]}   the spreadsheets published now
+   "current":  [{"name": ..., "data": base64}, ...],   the spreadsheets published now
+   "corrections": [...],                               figures corrected on the Data issues page
+   "rebuild": true}                                    optional: no upload, read the current
+                                                       spreadsheets again (after a correction)
 JSON out:
   {"uploaded": [...], "kept": [...], "unmatched": [...],  which file is used for which project
    "report": ..., "changes": ..., "dataset": ...}         as written by pipeline/run.py
@@ -75,16 +78,20 @@ def process(payload: dict) -> dict:
                 kept.append({"project": p["name"], "projectId": p["id"], "file": name})
 
         result = {"uploaded": uploaded, "kept": kept, "unmatched": unmatched, "report": None, "changes": None, "dataset": None}
-        if not uploaded:
+        rebuild = bool(payload.get("rebuild"))
+        if not uploaded and not (rebuild and kept):
             return result
 
+        corrections = tmp / "corrections.json"
+        corrections.write_text(json.dumps({"corrections": payload.get("corrections") or []}), "utf-8")
+        fixes = ["--corrections", str(corrections)]
         log = io.StringIO()
         with contextlib.redirect_stdout(log):
             compare = []
-            if any(cur.iterdir()):
-                run.main(["--folder", str(cur), "--out", str(tmp / "out-current")])
+            if any(cur.iterdir()) and not rebuild:
+                run.main(["--folder", str(cur), "--out", str(tmp / "out-current"), *fixes])
                 compare = ["--compare", str(tmp / "out-current" / "tidy.csv")]
-            run.main(["--folder", str(new), "--out", str(tmp / "out"), *compare])
+            run.main(["--folder", str(new), "--out", str(tmp / "out"), *compare, *fixes])
         out = tmp / "out"
         for key, file in (("report", "report.json"), ("changes", "changes.json"), ("dataset", "dataset.json")):
             if (out / file).exists():

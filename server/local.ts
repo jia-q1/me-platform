@@ -19,7 +19,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import { configFromEnv, gate } from './auth.js';
-import { applyItem, cleanContacts, emptyManual, HttpError, ITEM_KINDS, mergeManual, newId, photoDetails, photoExt, PHOTO_TYPES, text, type ItemKind, type Manual } from './manual.js';
+import { applyItem, changesFigures, cleanContacts, emptyManual, HttpError, ITEM_KINDS, mergeManual, newId, photoDetails, photoExt, PHOTO_TYPES, text, type ItemKind, type Manual } from './manual.js';
 
 type Env = Record<string, string>;
 
@@ -442,6 +442,12 @@ export function localData(env: Env): Plugin {
             const { saved, removedFile } = applyItem(m, item[1] as ItemKind, method, item[2], method === 'PUT' ? await body() : {});
             if (removedFile) await unlink(path.join(photoDir, removedFile)).catch(() => {});
             await saveManual(m);
+            // The pipeline reads corrections from data/manual/manual.json (pipeline/run.py).
+            if (changesFigures(item[1] as ItemKind)) {
+              await update('correction');
+              // If another update was running, ours was queued: wait so the page gets the new figures.
+              for (let i = 0; i < 200 && (state.running || state.pending); i++) await new Promise((r) => setTimeout(r, 300));
+            }
             return sendJson(res, 200, saved ?? { ok: true });
           }
           return sendJson(res, 404, { error: 'Not found.' });

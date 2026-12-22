@@ -1,6 +1,8 @@
 /**
- * What people add through the "Update data" forms (risks, map sites, contacts, photos),
- * and how it is merged into the dataset. Shared by the local dev server (server/local.ts)
+ * What people add through the "Update data" forms (risks, map sites, contacts, photos,
+ * donors) and the Data issues page (checks, corrections), and how it is merged into the
+ * dataset. Corrections aren't merged here: the pipeline applies them when it reads the
+ * spreadsheets, so totals stay right. Shared by the local dev server (server/local.ts)
  * and the published site (server/online.ts), so both behave the same.
  */
 import { randomUUID } from 'node:crypto';
@@ -27,6 +29,34 @@ export interface Manual {
   contacts: { portfolio: Contact | null; projects: Record<string, Contact> };
   /** Donors, typed in by hand: the trackers have no funding data (Dec 2026). */
   donors: Donor[];
+  /** Data issues someone has looked at ("Mark as checked" on the Data issues page). */
+  checks: IssueCheck[];
+  /** Figures corrected on the Data issues page. The pipeline applies them (pipeline/run.py). */
+  corrections: Correction[];
+}
+
+export interface IssueCheck {
+  id: string;
+  /** Which issue: "project|where|message". A changed figure gives a new message, so a new issue. */
+  key: string;
+  note: string;
+  by?: string;
+  at: string;
+}
+
+export interface Correction {
+  id: string;
+  /** Project name and cell, as in the tidy table: "REVIVE 1", "Master Results Tracker!D118". */
+  project: string;
+  cell: string;
+  /** What the figure is, e.g. "DRC · 1.1.4 … · Female target (direct)". */
+  label: string;
+  /** The spreadsheet's value. The correction is used only while the spreadsheet still has it. */
+  was: number | null;
+  value: number;
+  reason: string;
+  by?: string;
+  at: string;
 }
 
 export interface Donor {
@@ -42,10 +72,20 @@ export interface Donor {
   reports: { name: string; due: string; submitted: boolean }[];
 }
 
-export type ItemKind = 'risks' | 'sites' | 'photos' | 'donors';
-export const ITEM_KINDS = 'risks|sites|photos|donors';
+export type ItemKind = 'risks' | 'sites' | 'photos' | 'donors' | 'checks' | 'corrections';
+export const ITEM_KINDS = 'risks|sites|photos|donors|checks|corrections';
+/** Kinds whose change means the spreadsheets must be read again. */
+export const changesFigures = (kind: ItemKind) => kind === 'corrections';
 
-export const emptyManual = (): Manual => ({ risks: [], sites: [], photos: [], contacts: { portfolio: null, projects: {} }, donors: [] });
+export const emptyManual = (): Manual => ({
+  risks: [],
+  sites: [],
+  photos: [],
+  contacts: { portfolio: null, projects: {} },
+  donors: [],
+  checks: [],
+  corrections: [],
+});
 
 export const PHOTO_TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
 
@@ -130,6 +170,36 @@ export function cleanDonor(b: Record<string, unknown>): Donor {
   };
 }
 
+const now = () => new Date().toISOString();
+
+export function cleanCheck(b: Record<string, unknown>): IssueCheck {
+  const key = text(b.key, 1000);
+  if (!key) throw new HttpError(400, 'Which issue was checked?');
+  return { id: text(b.id, 40) || newId(), key, note: text(b.note, 500), by: optText(b.by, 120), at: now() };
+}
+
+export function cleanCorrection(b: Record<string, unknown>): Correction {
+  const project = text(b.project, 120);
+  const cell = text(b.cell, 120);
+  const value = numOrNull(b.value);
+  const reason = text(b.reason, 500);
+  if (!project || !/^[^!]+![A-Z]{1,3}\d{1,6}$/.test(cell)) throw new HttpError(400, 'Which figure is being corrected?');
+  if (value == null) throw new HttpError(400, 'Enter the correct number.');
+  if (value < 0) throw new HttpError(400, 'The number can’t be negative.');
+  if (!reason) throw new HttpError(400, 'Say why, or who confirmed it (e.g. "Confirmed by DRC CO by email, 22 Dec").');
+  return {
+    id: text(b.id, 40) || newId(),
+    project,
+    cell,
+    label: text(b.label, 400),
+    was: numOrNull(b.was),
+    value,
+    reason,
+    by: optText(b.by, 120),
+    at: now(),
+  };
+}
+
 function cleanContact(b: unknown): Contact | null {
   const c = (b ?? {}) as Record<string, unknown>;
   const contact = { name: text(c.name, 120), title: text(c.title, 120), email: text(c.email, 160) };
@@ -176,7 +246,15 @@ export function applyItem(m: Manual, kind: ItemKind, method: string, id: string 
   if (kind === 'risks') saved = cleanRisk(b);
   else if (kind === 'sites') saved = cleanSite(b);
   else if (kind === 'donors') saved = { ...cleanDonor(b) };
-  else {
+  else if (kind === 'checks') {
+    const c = cleanCheck(b);
+    // One check per issue: checking it again replaces the note.
+    saved = { ...c, id: m.checks.find((x) => x.key === c.key)?.id ?? c.id };
+  } else if (kind === 'corrections') {
+    const c = cleanCorrection(b);
+    // One correction per cell: correcting it again replaces the earlier one.
+    saved = { ...c, id: m.corrections.find((x) => x.project === c.project && x.cell === c.cell)?.id ?? c.id };
+  } else {
     const existing = m.photos.find((x) => x.id === text(b.id, 40));
     if (!existing) throw new HttpError(404, 'Photo not found.');
     saved = { ...existing, ...photoDetails(b) };

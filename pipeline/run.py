@@ -14,6 +14,8 @@ Options used by the "Update data" page (you don't need them by hand):
   --folder PATH    read the trackers from this folder instead
   --out PATH       write the results to this folder instead of data/out
   --compare PATH   a previous tidy.csv: also write changes.json, listing what changed
+  --corrections PATH  figures corrected on the Data issues page (JSON with a "corrections"
+                   list). Default: data/manual/manual.json, if it exists.
   --list-projects  print the project settings as JSON
 """
 from __future__ import annotations
@@ -36,6 +38,36 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "pipeline" / "config"
 RAW = ROOT / "data" / "raw"
 OUT = ROOT / "data" / "out"
+MANUAL = ROOT / "data" / "manual" / "manual.json"
+
+
+def load_corrections(path: Path | None) -> list[dict]:
+    if not path or not path.exists():
+        return []
+    data = json.loads(path.read_text("utf-8"))
+    return data.get("corrections", []) if isinstance(data, dict) else data
+
+
+def same(a, b) -> bool:
+    if a is None or b is None:
+        return a is b
+    return abs(float(a) - float(b)) < 1e-9
+
+
+def apply_corrections(rows: list[dict], corrections: list[dict]) -> list[dict]:
+    """Figures corrected on the Data issues page. A correction is used only while the
+    spreadsheet still has the value it corrected ("was"): once the country office changes
+    that cell, the spreadsheet wins again. Returns each correction's status for the report."""
+    by_source = {(r["project"], r["source"]): r for r in rows if r["source"]}
+    status = []
+    for c in corrections:
+        row = by_source.get((c.get("project"), c.get("cell")))
+        now = row["value"] if row else None
+        applied = bool(row) and same(now, c.get("was"))
+        if applied:
+            row["value"] = c["value"]
+        status.append({"id": c.get("id"), "applied": applied, "found": bool(row), "now": now})
+    return status
 
 
 def pick_raw_folder() -> Path:
@@ -58,6 +90,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--folder", type=Path)
     ap.add_argument("--out", type=Path, default=OUT)
     ap.add_argument("--compare", type=Path)
+    ap.add_argument("--corrections", type=Path, default=MANUAL)
     ap.add_argument("--list-projects", action="store_true", help="print the project settings as JSON and stop")
     args = ap.parse_args(argv)
 
@@ -99,6 +132,7 @@ def main(argv: list[str]) -> int:
         })
         print(f"  {p['name']}: {len(p_rows)} figures read from {matches[0].name}")
 
+    corrections = apply_corrections(rows, load_corrections(args.corrections))
     issues += run_checks(rows, {p["name"] for p in projects if p.get("totals") == "recalculate"})
     # Warnings someone has already looked at (config/corrections.toml).
     issues = [i for i in issues if (i.project, i.where.split("!")[-1]) not in accepted]
@@ -113,18 +147,15 @@ def main(argv: list[str]) -> int:
 
     errors = sum(i.level == "error" for i in issues)
     warnings = len(issues) - errors
-    by_row = {}
-    for r in rows:
-        m = CELL_ROW.search(r["source"] or "")
-        if m:
-            by_row.setdefault((r["project"], m.group(1)), r)
+    index = RowIndex(rows)
     (out / "report.json").write_text(json.dumps({
         "generatedAt": datetime.now().isoformat(timespec="seconds"),
         "folder": show(folder),
         "files": files,
         "errors": errors,
         "warnings": warnings,
-        "issues": [describe(i, by_row) for i in issues],
+        "issues": [describe(i, index) for i in issues],
+        "corrections": corrections,
     }, ensure_ascii=False, indent=1), encoding="utf-8")
 
     if args.compare:
@@ -142,20 +173,62 @@ def main(argv: list[str]) -> int:
 CELL_ROW = re.compile(r"![A-Z]+(\d+)$")
 
 
-def describe(issue, by_row: dict) -> dict:
+MEASURE_LABEL = {"target_direct": "target (direct)", "target_indirect": "target (indirect)",
+                 "direct": "result (direct)", "indirect": "result (indirect)", "baseline": "baseline"}
+BREAKDOWN_LABEL = {"total": "Total", "female": "Female", "male": "Male", "youth": "Youth"}
+
+
+class RowIndex:
+    """Tidy rows found by spreadsheet row, by cell, and by indicator."""
+
+    def __init__(self, rows: list[dict]):
+        self.by_row, self.by_cell, self.by_indicator = {}, {}, {}
+        for r in rows:
+            m = CELL_ROW.search(r["source"] or "")
+            if not m:
+                continue
+            self.by_row.setdefault((r["project"], m.group(1)), r)
+            self.by_cell[(r["project"], r["source"])] = r
+            self.by_indicator.setdefault(indicator_key(r) + (r["measure"], r["month"]), []).append(r)
+
+
+def indicator_key(r: dict) -> tuple:
+    return (r["project"], r["output"], r["indicator_code"], r["country"], r["funding"], r["co_indicator_code"])
+
+
+def figure(r: dict) -> dict:
+    label = f"{BREAKDOWN_LABEL.get(r['breakdown'], r['breakdown'])} {MEASURE_LABEL.get(r['measure'], r['measure'])}"
+    if r["month"]:
+        label += f", {r['month']}"
+    if r["funding"]:
+        label += f" ({r['funding']})"
+    return {"cell": r["source"], "label": label, "value": r["value"]}
+
+
+def describe(issue, index: RowIndex) -> dict:
     """An issue for report.json, with the country and indicator of the spreadsheet row it
-    points to, so the Data issues page can say who needs to fix what.
-    `by_row`: (project, row number) -> a tidy row read from that spreadsheet row."""
+    points to, so the Data issues page can say who needs to fix what, and the figures
+    that can be corrected on the page (`figures`): the figure the issue points to, and for
+    a target its female/male/total siblings, since any of them may be the wrong one."""
     d = {"level": issue.level, "project": issue.project, "where": issue.where, "message": issue.message,
-         "country": None, "indicator": None}
+         "country": None, "indicator": None, "figures": []}
     m = CELL_ROW.search(issue.where)
-    if m:
-        row = by_row.get((issue.project, m.group(1)))
-        if row:
-            d["country"] = row["country"] or None
-            code = row["co_indicator_code"] or row["indicator_code"]
-            title = row["co_indicator"] or row["indicator"]
-            d["indicator"] = " ".join(x for x in (code, title) if x) or None
+    if not m:
+        return d
+    row = index.by_row.get((issue.project, m.group(1)))
+    if row:
+        d["country"] = row["country"] or None
+        code = row["co_indicator_code"] or row["indicator_code"]
+        title = row["co_indicator"] or row["indicator"]
+        d["indicator"] = " ".join(x for x in (code, title) if x) or None
+    cell = index.by_cell.get((issue.project, issue.where))
+    if cell and cell["value"] is not None:
+        group = index.by_indicator.get(indicator_key(cell) + (cell["measure"], cell["month"]), [cell])
+        related = [r for r in group if r["breakdown"] in ("total", "female", "male") and r["value"] is not None]
+        if cell["measure"].startswith("target") and cell["breakdown"] in ("total", "female", "male"):
+            d["figures"] = [figure(r) for r in sorted(related, key=lambda r: ("total", "female", "male").index(r["breakdown"]))]
+        else:
+            d["figures"] = [figure(cell)]
     return d
 
 

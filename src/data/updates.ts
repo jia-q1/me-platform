@@ -23,7 +23,12 @@ export interface Issue {
   country?: string | null;
   /** That row's indicator code and title. */
   indicator?: string | null;
+  /** Figures that can be corrected on the Data issues page (the cell, and for a target its female/male/total). */
+  figures?: { cell: string; label: string; value: number | null }[];
 }
+
+/** Identifies an issue for "Mark as checked". A changed figure gives a new message, so a new issue. */
+export const issueKey = (i: Issue) => `${i.project}|${i.where}|${i.message}`;
 
 export interface Report {
   generatedAt: string;
@@ -32,6 +37,8 @@ export interface Report {
   errors: number;
   warnings: number;
   issues: Issue[];
+  /** Whether each correction is used: only while the spreadsheet still has the corrected value. */
+  corrections?: { id: string; applied: boolean; found: boolean; now: number | null }[];
 }
 
 export interface Change {
@@ -120,6 +127,30 @@ export interface Manual {
   photos: ManualPhoto[];
   contacts: { portfolio: Contact | null; projects: Record<string, Contact> };
   donors: ManualDonor[];
+  checks?: IssueCheck[];
+  corrections?: ManualCorrection[];
+}
+
+/** "Mark as checked" on the Data issues page (server/manual.ts IssueCheck). */
+export interface IssueCheck {
+  id: string;
+  key: string;
+  note: string;
+  by?: string;
+  at: string;
+}
+
+/** A figure corrected on the Data issues page (server/manual.ts Correction). */
+export interface ManualCorrection {
+  id: string;
+  project: string;
+  cell: string;
+  label: string;
+  was: number | null;
+  value: number;
+  reason: string;
+  by?: string;
+  at: string;
 }
 
 async function call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
@@ -169,7 +200,11 @@ export const saveRisk = (r: Omit<ManualRisk, 'id'> & { id?: string }) => call<Ma
 export const saveSite = (s: Omit<ManualSite, 'id'> & { id?: string }) => call<ManualSite>(`${BASE}/manual/sites`, { method: 'PUT', body: s }).then(changed);
 export const savePhotoDetails = (p: Omit<ManualPhoto, 'file'>) => call<ManualPhoto>(`${BASE}/manual/photos`, { method: 'PUT', body: p }).then(changed);
 export const saveDonor = (d: Omit<ManualDonor, 'id'> & { id?: string }) => call<ManualDonor>(`${BASE}/manual/donors`, { method: 'PUT', body: d }).then(changed);
-export const deleteItem = (kind: 'risks' | 'sites' | 'photos' | 'donors', id: string) => call(`${BASE}/manual/${kind}/${id}`, { method: 'DELETE' }).then(changed);
+export const saveCheck = (c: { key: string; note: string; by?: string }) => call<IssueCheck>(`${BASE}/manual/checks`, { method: 'PUT', body: c });
+/** Saving or removing a correction reads the spreadsheets again, so it takes a few seconds. */
+export const saveCorrection = (c: Omit<ManualCorrection, 'id' | 'at'>) =>
+  call<ManualCorrection>(`${BASE}/manual/corrections`, { method: 'PUT', body: c }).then(changed);
+export const deleteItem = (kind: 'risks' | 'sites' | 'photos' | 'donors' | 'checks' | 'corrections', id: string) => call(`${BASE}/manual/${kind}/${id}`, { method: 'DELETE' }).then(changed);
 export const saveContacts = (c: Manual['contacts']) => call<Manual['contacts']>(`${BASE}/contacts`, { method: 'PUT', body: c }).then(changed);
 
 /**

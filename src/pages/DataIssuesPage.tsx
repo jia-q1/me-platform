@@ -2,13 +2,32 @@
  * Data issues: what the check found in the spreadsheets that are published now, by
  * country, so the person who updates the data (or a country office) can see what to fix.
  * It reads the same check as the Update data page (`report` in /status).
+ *
+ * Each issue can be marked as checked (it moves to "Checked"), or, when it points to
+ * figures, one of them corrected. A correction is applied by the pipeline, only while the
+ * spreadsheet still has the old value (pipeline/run.py apply_corrections).
  */
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { listCountries } from '../data/api';
-import { getStatus, updatesAvailable, whereLabel, type Issue } from '../data/updates';
-import { useData } from '../data/useData';
-import { Empty, FilterBar, Loaded, Note, PageHeader, Panel, SelectField, StatTile } from '../components/ui';
-import { date, plural } from '../lib/format';
+import type { Country } from '../data/types';
+import {
+  deleteItem,
+  getManual,
+  getStatus,
+  issueKey,
+  saveCheck,
+  saveCorrection,
+  updatesAvailable,
+  whereLabel,
+  type Issue,
+  type IssueCheck,
+  type Manual,
+  type ManualCorrection,
+  type Report,
+} from '../data/updates';
+import { Empty, FilterBar, Note, PageHeader, Panel, SelectField, StatTile, useToast } from '../components/ui';
+import { date, num, plural } from '../lib/format';
 
 /** Plain names for the kinds of warning the pipeline gives (pipeline/reader.py, checks.py). */
 const KINDS: { id: string; label: string; help: string; test: RegExp }[] = [
@@ -54,6 +73,8 @@ const kindOf = (i: Issue) => KINDS.find((k) => k.test.test(i.message)) ?? OTHER;
 
 const NO_COUNTRY = 'Project level';
 
+type Loaded = { report: Report | null; manual: Manual | null; countries: Country[] };
+
 export function DataIssuesPage() {
   const [params, setParams] = useSearchParams();
   const project = params.get('project') ?? '';
@@ -70,118 +91,354 @@ export function DataIssuesPage() {
       { replace: true },
     );
 
-  const data = useData(async () => {
-    if (!updatesAvailable) return { report: null, countries: [] };
-    const [status, countries] = await Promise.all([getStatus(), listCountries()]);
-    return { report: status.report, countries };
+  // Kept on screen while reloading after a save, so the page doesn't jump.
+  const [data, setData] = useState<Loaded | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    if (!updatesAvailable) return setData({ report: null, manual: null, countries: [] });
+    try {
+      const [status, manual, countries] = await Promise.all([getStatus(), getManual(), listCountries()]);
+      setData({ report: status.report, manual, countries });
+    } catch (e) {
+      setError((e as Error).message);
+    }
   }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const header = (
+    <PageHeader
+      crumbs={[{ label: 'Home', to: '/' }, { label: 'Data issues' }]}
+      title="Data issues"
+      meta="Figures in the trackers that look wrong or couldn't be read, by country. They come from the check that runs on every spreadsheet upload."
+    />
+  );
+  if (error) return <div className="wrap">{header}<div className="state state-error">{error}</div></div>;
+  if (!data) return <div className="wrap">{header}<div className="state">Loading…</div></div>;
+  const { report, manual, countries } = data;
+  if (!updatesAvailable || !report || !manual)
+    return (
+      <div className="wrap">
+        {header}
+        <Empty>{!updatesAvailable ? 'The data check only runs on the real data. This preview uses sample data.' : 'No spreadsheets have been published yet.'}</Empty>
+      </div>
+    );
+
+  const checks = manual.checks ?? [];
+  const corrections = manual.corrections ?? [];
+  const checkFor = (i: Issue) => checks.find((c) => c.key === issueKey(i));
+  const all = report.issues;
+  const open = all.filter((i) => !checkFor(i));
+  const checked = all.filter((i) => checkFor(i));
+  const countryLink = (name: string) => countries.find((c) => c.name.toLowerCase() === name.toLowerCase());
+  const matches = (i: Issue) =>
+    (!project || i.project === project) && (!country || (i.country ?? NO_COUNTRY) === country) && (!kind || kindOf(i).id === kind);
+  const shown = open.filter(matches);
+  const projects = [...new Set(all.map((i) => i.project))].sort();
+  const countryNames = [...new Set(all.map((i) => i.country ?? NO_COUNTRY))].sort(byCountry);
+  const kindsPresent = [...KINDS, OTHER].filter((k) => all.some((i) => kindOf(i).id === k.id));
+  const errors = shown.filter((i) => i.level === 'error');
+
+  // Group by country, then by kind.
+  const groups = new Map<string, Issue[]>();
+  for (const i of shown) groups.set(i.country ?? NO_COUNTRY, [...(groups.get(i.country ?? NO_COUNTRY) ?? []), i]);
+  const ordered = [...groups].sort(([a], [b]) => byCountry(a, b));
 
   return (
     <div className="wrap">
-      <PageHeader
-        crumbs={[{ label: 'Home', to: '/' }, { label: 'Data issues' }]}
-        title="Data issues"
-        meta="Figures in the trackers that look wrong or couldn't be read, by country. They come from the check that runs on every spreadsheet upload."
-      />
-      <Loaded state={data}>
-        {({ report, countries }) => {
-          if (!updatesAvailable) return <Empty>The data check only runs on the real data. This preview uses sample data.</Empty>;
-          if (!report) return <Empty>No spreadsheets have been published yet.</Empty>;
+      {header}
+      <div className="stats-grid">
+        <StatTile label="Figures to check" value={String(shown.length - errors.length)} sub={errors.length ? `and ${plural(errors.length, 'cell')} that couldn't be read` : 'Published, but they look wrong'} />
+        <StatTile label="Countries affected" value={String(ordered.filter(([c]) => c !== NO_COUNTRY).length)} />
+        <StatTile label="Checked or corrected" value={String(checked.length + corrections.length)} sub={`${checked.length} checked · ${corrections.length} corrected`} />
+        <StatTile label="Spreadsheets checked" value={date(report.generatedAt.slice(0, 10))} sub={plural(report.files.filter((f) => f.file).length, 'project')} />
+      </div>
 
-          const issues = report.issues;
-          const countryLink = (name: string) => countries.find((c) => c.name.toLowerCase() === name.toLowerCase());
-          const shown = issues.filter(
-            (i) =>
-              (!project || i.project === project) &&
-              (!country || (i.country ?? NO_COUNTRY) === country) &&
-              (!kind || kindOf(i).id === kind),
-          );
-          const projects = [...new Set(issues.map((i) => i.project))].sort();
-          const countryNames = [...new Set(issues.map((i) => i.country ?? NO_COUNTRY))].sort((a, b) =>
-            a === NO_COUNTRY ? 1 : b === NO_COUNTRY ? -1 : a.localeCompare(b),
-          );
-          const kindsPresent = [...KINDS, OTHER].filter((k) => issues.some((i) => kindOf(i).id === k.id));
-          const errors = shown.filter((i) => i.level === 'error');
+      <FilterBar>
+        <SelectField label="Project" value={project} onChange={(v) => setFilter('project', v)} options={[{ value: '', label: 'All projects' }, ...projects.map((p) => ({ value: p, label: p }))]} />
+        <SelectField label="Country" value={country} onChange={(v) => setFilter('country', v)} options={[{ value: '', label: 'All countries' }, ...countryNames.map((c) => ({ value: c, label: c }))]} />
+        <SelectField
+          label="Kind of issue"
+          value={kind}
+          onChange={(v) => setFilter('kind', v)}
+          options={[{ value: '', label: 'All kinds' }, ...kindsPresent.map((k) => ({ value: k.id, label: k.label }))]}
+        />
+      </FilterBar>
 
-          // Group by country, then by kind.
-          const groups = new Map<string, Issue[]>();
-          for (const i of shown) {
-            const key = i.country ?? NO_COUNTRY;
-            groups.set(key, [...(groups.get(key) ?? []), i]);
-          }
-          const ordered = [...groups].sort(([a], [b]) => (a === NO_COUNTRY ? 1 : b === NO_COUNTRY ? -1 : a.localeCompare(b)));
+      {shown.length === 0 ? (
+        <Empty>{open.length === 0 ? 'No open issues: every figure has been read, checked or corrected.' : 'No open issues match these filters.'}</Empty>
+      ) : (
+        <div className="stack">
+          {ordered.map(([name, list]) => {
+            const c = name === NO_COUNTRY ? undefined : countryLink(name);
+            const byKind = [...KINDS, OTHER].map((k) => ({ k, items: list.filter((i) => kindOf(i).id === k.id) })).filter((g) => g.items.length > 0);
+            return (
+              <Panel key={name} title={c ? <Link to={`/countries/${c.id}`}>{name}</Link> : name} aside={<span className="muted">{plural(list.length, 'issue')}</span>}>
+                {byKind.map(({ k, items }) => (
+                  <div key={k.id} className="issue-group">
+                    <h3 className="issue-kind">
+                      {k.label} <span className="muted">({items.length})</span>
+                    </h3>
+                    {k.help && <p className="note">{k.help}</p>}
+                    <ul className="issue-rows">
+                      {items.map((i) => (
+                        <IssueRow key={issueKey(i)} issue={i} onSaved={load} />
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </Panel>
+            );
+          })}
+        </div>
+      )}
 
-          return (
-            <>
-              <div className="stats-grid">
-                <StatTile label="Cells that couldn't be read" value={String(errors.length)} sub={errors.length ? 'Must be fixed before the next publish' : 'None'} />
-                <StatTile label="Figures to check" value={String(shown.length - errors.length)} sub="Published, but they look wrong" />
-                <StatTile label="Countries affected" value={String(ordered.filter(([c]) => c !== NO_COUNTRY).length)} />
-                <StatTile label="Spreadsheets checked" value={date(report.generatedAt.slice(0, 10))} sub={plural(report.files.filter((f) => f.file).length, 'project')} />
-              </div>
+      {corrections.length > 0 && <CorrectionsPanel corrections={corrections} status={report.corrections ?? []} onChanged={load} />}
+      {checked.length > 0 && <CheckedPanel issues={checked} checkFor={checkFor} onChanged={load} />}
 
-              <FilterBar>
-                <SelectField label="Project" value={project} onChange={(v) => setFilter('project', v)} options={[{ value: '', label: 'All projects' }, ...projects.map((p) => ({ value: p, label: p }))]} />
-                <SelectField
-                  label="Country"
-                  value={country}
-                  onChange={(v) => setFilter('country', v)}
-                  options={[{ value: '', label: 'All countries' }, ...countryNames.map((c) => ({ value: c, label: c }))]}
-                />
-                <SelectField
-                  label="Kind of issue"
-                  value={kind}
-                  onChange={(v) => setFilter('kind', v)}
-                  options={[{ value: '', label: 'All kinds' }, ...kindsPresent.map((k) => ({ value: k.id, label: k.label }))]}
-                />
-              </FilterBar>
-
-              {shown.length === 0 ? (
-                <Empty>{issues.length === 0 ? 'No issues: every figure could be read and looks consistent.' : 'No issues match these filters.'}</Empty>
-              ) : (
-                <div className="stack">
-                  {ordered.map(([name, list]) => {
-                    const c = name === NO_COUNTRY ? undefined : countryLink(name);
-                    const byKind = [...KINDS, OTHER]
-                      .map((k) => ({ k, items: list.filter((i) => kindOf(i).id === k.id) }))
-                      .filter((g) => g.items.length > 0);
-                    return (
-                      <Panel
-                        key={name}
-                        title={c ? <Link to={`/countries/${c.id}`}>{name}</Link> : name}
-                        aside={<span className="muted">{plural(list.length, 'issue')}</span>}
-                      >
-                        {byKind.map(({ k, items }) => (
-                          <div key={k.id} className="issue-group">
-                            <h3 className="issue-kind">
-                              {k.label} <span className="muted">({items.length})</span>
-                            </h3>
-                            {k.help && <p className="note">{k.help}</p>}
-                            <ul className="issue-rows">
-                              {items.map((i, n) => (
-                                <li key={n} className={i.level === 'error' ? 'text-bad' : undefined}>
-                                  <span className="muted">{i.project}</span>
-                                  {i.indicator && <> · {i.indicator}</>}
-                                  <br />
-                                  {i.message} <span className="muted">({whereLabel(i.where)})</span>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        ))}
-                      </Panel>
-                    );
-                  })}
-                </div>
-              )}
-              <Note>
-                These issues stay here until a corrected spreadsheet is uploaded on <Link to="/update">Update data</Link>. To fix one, ask the
-                country office to correct the cell in the SharePoint tracker.
-              </Note>
-            </>
-          );
-        }}
-      </Loaded>
+      <Note>
+        To fix an issue for good, ask the country office to correct the cell in the SharePoint tracker, then upload it on{' '}
+        <Link to="/update">Update data</Link>. A figure corrected here is used only until that cell changes in the spreadsheet.
+      </Note>
     </div>
+  );
+}
+
+const byCountry = (a: string, b: string) => (a === NO_COUNTRY ? 1 : b === NO_COUNTRY ? -1 : a.localeCompare(b));
+
+/** "1,500", or "—". */
+const fig = (v: number | null | undefined) => (v == null ? '—' : num(v));
+
+/** One open issue, with "Mark as checked" and (when it points to figures) "Correct a figure". */
+function IssueRow({ issue: i, onSaved }: { issue: Issue; onSaved: () => Promise<void> }) {
+  const toast = useToast();
+  const [mode, setMode] = useState<'none' | 'check' | 'correct'>('none');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const [by, setBy] = useState(() => localStorage.getItem('cbme:name') ?? '');
+  const figures = i.figures ?? [];
+  const [cell, setCell] = useState(figures[0]?.cell ?? '');
+  const [value, setValue] = useState('');
+  const chosen = figures.find((f) => f.cell === cell);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      if (by) localStorage.setItem('cbme:name', by);
+      if (mode === 'check') {
+        await saveCheck({ key: issueKey(i), note, by: by || undefined });
+        toast('Marked as checked.');
+      } else if (chosen) {
+        const n = Number(value.replace(/[,\s]/g, ''));
+        if (value.trim() === '' || !Number.isFinite(n)) throw new Error('Enter the correct number.');
+        await saveCorrection({
+          project: i.project,
+          cell: chosen.cell,
+          label: [i.country, i.indicator, chosen.label].filter(Boolean).join(' · '),
+          was: chosen.value,
+          value: n,
+          reason: note,
+          by: by || undefined,
+        });
+        toast('Corrected. The figures have been recalculated.');
+      }
+      await onSaved();
+    } catch (err) {
+      toast((err as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li className={i.level === 'error' ? 'issue-row text-bad' : 'issue-row'}>
+      <span className="muted">{i.project}</span>
+      {i.indicator && <> · {i.indicator}</>}
+      <br />
+      {i.message} <span className="muted">({whereLabel(i.where)})</span>
+      {mode === 'none' ? (
+        <div className="issue-actions">
+          <button type="button" className="btn-o btn-sm" onClick={() => setMode('check')}>
+            Mark as checked
+          </button>
+          {figures.length > 0 && (
+            <button type="button" className="btn-o btn-sm" onClick={() => setMode('correct')}>
+              Correct a figure
+            </button>
+          )}
+        </div>
+      ) : (
+        <form className="issue-form" onSubmit={submit}>
+          {mode === 'correct' && (
+            <>
+              <fieldset className="issue-figures">
+                <legend>Which figure is wrong?</legend>
+                {figures.map((f) => (
+                  <label key={f.cell} className="check">
+                    <input type="radio" name={`fig-${issueKey(i)}`} checked={cell === f.cell} onChange={() => setCell(f.cell)} />
+                    {f.label}: <strong>{fig(f.value)}</strong> <span className="muted">(cell {f.cell.split('!').pop()})</span>
+                  </label>
+                ))}
+              </fieldset>
+              <label className="field">
+                <span>Correct number</span>
+                <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder={chosen ? fig(chosen.value) : ''} required />
+              </label>
+            </>
+          )}
+          <label className="field field-grow">
+            <span>{mode === 'check' ? 'Note (optional)' : 'Why, or who confirmed it'}</span>
+            <input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              required={mode === 'correct'}
+              placeholder={mode === 'check' ? 'e.g. Confirmed with the country office: the figure is right' : 'e.g. DRC CO confirmed by email on 22 Dec'}
+            />
+          </label>
+          <label className="field">
+            <span>Your name (optional)</span>
+            <input value={by} onChange={(e) => setBy(e.target.value)} />
+          </label>
+          <div className="issue-form-buttons">
+            <button type="submit" className="btn btn-sm" disabled={busy}>
+              {busy ? (mode === 'correct' ? 'Recalculating…' : 'Saving…') : mode === 'check' ? 'Mark as checked' : 'Save correction'}
+            </button>
+            <button type="button" className="btn-o btn-sm" onClick={() => setMode('none')} disabled={busy}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </li>
+  );
+}
+
+function CorrectionsPanel({
+  corrections,
+  status,
+  onChanged,
+}: {
+  corrections: ManualCorrection[];
+  status: NonNullable<Report['corrections']>;
+  onChanged: () => Promise<void>;
+}) {
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  async function remove(c: ManualCorrection) {
+    if (!window.confirm(`Remove this correction? The platform will use the spreadsheet's figure (${fig(c.was)}) again.`)) return;
+    setBusy(c.id);
+    try {
+      await deleteItem('corrections', c.id);
+      toast('Correction removed. The figures have been recalculated.');
+      await onChanged();
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <Panel title="Figures corrected on the platform" aside={<span className="muted">{corrections.length}</span>}>
+      <p className="note">
+        These replace the spreadsheet's figure until the country office changes that cell. Then the spreadsheet is used again.
+      </p>
+      <div className="table-wrap">
+        <table className="table table-sm">
+          <thead>
+            <tr>
+              <th>Figure</th>
+              <th className="num">Spreadsheet</th>
+              <th className="num">Corrected to</th>
+              <th>Why</th>
+              <th>In use</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {corrections.map((c) => {
+              const s = status.find((x) => x.id === c.id);
+              return (
+                <tr key={c.id}>
+                  <td>
+                    <span className="muted">{c.project}</span> · {c.label} <span className="muted">(cell {c.cell.split('!').pop()})</span>
+                  </td>
+                  <td className="num">{fig(c.was)}</td>
+                  <td className="num">
+                    <strong>{fig(c.value)}</strong>
+                  </td>
+                  <td>
+                    {c.reason}
+                    <br />
+                    <span className="muted">
+                      {c.by ? `${c.by}, ` : ''}
+                      {date(c.at.slice(0, 10))}
+                    </span>
+                  </td>
+                  <td>
+                    {!s ? (
+                      <span className="muted">Not yet</span>
+                    ) : s.applied ? (
+                      'Yes'
+                    ) : (
+                      <span className="text-bad">No: the spreadsheet {s.found ? `now has ${fig(s.now)}` : 'no longer has this cell'}</span>
+                    )}
+                  </td>
+                  <td>
+                    <button type="button" className="btn-o btn-sm" onClick={() => remove(c)} disabled={busy === c.id}>
+                      {busy === c.id ? 'Removing…' : 'Remove'}
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
+
+function CheckedPanel({ issues, checkFor, onChanged }: { issues: Issue[]; checkFor: (i: Issue) => IssueCheck | undefined; onChanged: () => Promise<void> }) {
+  const toast = useToast();
+  async function undo(c: IssueCheck) {
+    try {
+      await deleteItem('checks', c.id);
+      await onChanged();
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  }
+  return (
+    <details className="panel how-to issue-checked">
+      <summary>
+        <h2 className="serif">Checked</h2> <span className="muted">{plural(issues.length, 'issue')} someone has looked at</span>
+      </summary>
+      <ul className="issue-rows">
+        {issues.map((i) => {
+          const c = checkFor(i)!;
+          return (
+            <li key={issueKey(i)}>
+              <span className="muted">
+                {i.project}
+                {i.country ? ` · ${i.country}` : ''}
+              </span>
+              {i.indicator && <> · {i.indicator}</>}
+              <br />
+              {i.message}
+              <br />
+              <span className="muted">
+                Checked {date(c.at.slice(0, 10))}
+                {c.by ? ` by ${c.by}` : ''}
+                {c.note ? `: ${c.note}` : ''}
+              </span>{' '}
+              <button type="button" className="link-button" onClick={() => undo(c)}>
+                Undo
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </details>
   );
 }

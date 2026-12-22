@@ -12,7 +12,23 @@
  * This file doesn't know about Vercel: api/update.ts connects it to Blob and to Python,
  * and a local test connects it to folders on disk.
  */
-import { applyItem, cleanContacts, emptyManual, HttpError, ITEM_KINDS, mergeManual, newId, photoDetails, photoExt, PHOTO_TYPES, text, type ItemKind, type Manual } from './manual.js';
+import {
+  applyItem,
+  changesFigures,
+  cleanContacts,
+  emptyManual,
+  HttpError,
+  ITEM_KINDS,
+  mergeManual,
+  newId,
+  photoDetails,
+  photoExt,
+  PHOTO_TYPES,
+  text,
+  type Correction,
+  type ItemKind,
+  type Manual,
+} from './manual.js';
 
 export interface Store {
   get(path: string): Promise<Uint8Array | null>;
@@ -41,7 +57,13 @@ interface ProcessResult {
 
 /** Sends spreadsheets (base64) to the Python pipeline and returns what it read. */
 export type RunPipeline = (
-  payload: { uploaded: { name: string; data: string }[]; current: { name: string; data: string }[] },
+  payload: {
+    uploaded: { name: string; data: string }[];
+    current: { name: string; data: string }[];
+    corrections: Correction[];
+    /** No upload: read the published spreadsheets again (after a correction). */
+    rebuild?: boolean;
+  },
   request: Request,
 ) => Promise<ProcessResult>;
 
@@ -74,17 +96,25 @@ export function createHandler(store: Store, runPipeline: RunPipeline) {
   const saveManual = (m: Manual) => writeJson('manual.json', m);
   const loadState = () => readJson<State>('state.json');
 
-  async function check(files: { name: string; data: string }[], request: Request) {
-    if (files.length === 0) throw new HttpError(400, 'Choose at least one spreadsheet.');
-    const state = await loadState();
-    const current = await Promise.all(
+  /** The published spreadsheets, to send to the pipeline. */
+  const currentFiles = (state: State | null) =>
+    Promise.all(
       (state?.files ?? []).map(async (f) => {
         const b = await store.get(f.path);
         if (!b) throw new HttpError(500, `The published file for ${f.project} is missing from storage.`);
         return { name: f.file, data: toBase64(b) };
       }),
     );
-    const result = await runPipeline({ uploaded: files.map((f) => ({ name: safeName(String(f.name)), data: String(f.data) })), current }, request);
+
+  async function check(files: { name: string; data: string }[], request: Request) {
+    if (files.length === 0) throw new HttpError(400, 'Choose at least one spreadsheet.');
+    const state = await loadState();
+    const current = await currentFiles(state);
+    const { corrections } = await loadManual();
+    const result = await runPipeline(
+      { uploaded: files.map((f) => ({ name: safeName(String(f.name)), data: String(f.data) })), current, corrections },
+      request,
+    );
     if (result.uploaded.length === 0) return { id: null, ...result, dataset: undefined };
     if (!result.report || !result.dataset) throw new HttpError(500, "The check couldn't finish.");
 
@@ -130,6 +160,20 @@ export function createHandler(store: Store, runPipeline: RunPipeline) {
     await writeJson('state.json', state);
     await store.del((await store.list(`staging/${id}/`)).map((b) => b.path));
     return { folder: `raw/${id}`, lastRun: lastRun(state) };
+  }
+
+  /**
+   * After a correction is saved or removed: read the published spreadsheets again with the
+   * corrections, and publish the result in place of the current dataset and report.
+   */
+  async function rebuild(corrections: Correction[], request: Request) {
+    const state = await loadState();
+    if (!state) return;
+    const result = await runPipeline({ uploaded: [], current: await currentFiles(state), corrections, rebuild: true }, request);
+    if (!result.report || !result.dataset) throw new HttpError(500, "The correction was saved, but the figures couldn't be recalculated.");
+    const datasetPath = `published/${state.id}/dataset-${newId()}.json`;
+    await writeJson(datasetPath, result.dataset);
+    await writeJson('state.json', { ...state, report: result.report, datasetPath } satisfies State);
   }
 
   const lastRun = (s: State | null) => (s ? { at: s.publishedAt, trigger: 'upload', ok: true, message: null } : null);
@@ -202,6 +246,7 @@ export function createHandler(store: Store, runPipeline: RunPipeline) {
       const { saved, removedFile } = applyItem(m, item[1] as ItemKind, method, item[2], method === 'PUT' ? await body() : {});
       if (removedFile) await store.del([`photos/${removedFile}`]);
       await saveManual(m);
+      if (changesFigures(item[1] as ItemKind)) await rebuild(m.corrections, request);
       return json(200, saved ?? { ok: true });
     }
     if (route === 'refresh') return json(400, { error: 'On the published site, update the data by uploading the spreadsheets.' });
