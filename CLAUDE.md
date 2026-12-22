@@ -91,7 +91,6 @@ The owner's Miro board ("M&E C3RT") is the same 13 frames as `docs/mural-board.p
 
 ## Open decisions: ask the owner, don't decide alone
 - **What the Mural toggle means.** It's implemented as List/Map. This is a guess.
-- **Clicking a location:** the Mural says it should *expand* the output section on the same page and show KPIs, **images** and progress. Currently it navigates to a separate page, which shows the photos.
 - **Funding coverage gap view**: suggested on the Mural, not built.
 - **"Humanitarian"** appears as a project on the Mural donor frame but isn't in the data.
 - **Donor attribution rule:** pro rata to funding share, or earmarked outputs only. Shown as "to be agreed".
@@ -114,6 +113,12 @@ Impact Dashboard / Earth Engine layer on the map; approved basemap (UN boundarie
   - A correction is a new value for one tidy-table cell. The pipeline applies it before the checks (`apply_corrections` in `pipeline/run.py`), so project sums and issues update. **It's used only while the spreadsheet still has the old value (`was`).** Once the country office changes the cell, the spreadsheet wins again. `report.json` lists each correction's status.
   - Saving or removing a correction re-reads the published spreadsheets. Locally, `update()` reads `data/manual/manual.json` by default. Online, `rebuild()` in `server/online.ts` calls `api/process.py` with `rebuild: true`, and uploads also pass the corrections.
   - Which figures an issue offers comes from `figures` in the report: the cell itself, and for a target its total/female/male. Issues about the sheet's Total column, missing targets or skipped rows can only be checked.
+
+## Country page, statuses, corrected label (Dec 2026)
+- **Outputs open in place on the country page** (`OutputSection` in `CountryPage.tsx`), as the board asks ("clicking on locations will expand the output section and will show kpis, images and progress"). Each output opens to show its KPIs (direct achieved/target, progress), that project's photos and a link to the full page. A map site with an `outputId` opens its output and scrolls to it (`select` + `onSelect` in `MapPanel`). The opened outputs are kept in `?open=`.
+- **"Submitted / Missing" relabelled.** `build.py` sets `submission` to "submitted" when a country has any result, and `lastSubmittedQuarter` to the latest month with results. Nobody submits anything in a formal sense. The labels now say "Results reported" / "No results yet" and "Latest results <month>". The home tile is "Countries with results reported". The countries page panel is "No results reported yet". There's no "this quarter" or "validated" claim.
+- **Corrected label:** `build.py` gives each indicator `corrections` (from rows marked by `apply_corrections`). A project KPI includes its countries' corrections. `IndicatorCard` shows "Corrected on the platform: … was → now".
+- **Percent detection:** a title starting with "Number of" (or no./#/total/volume/amount) is a count even if it contains "%" (`COUNT_TITLE` in `build.py`). REVIVE 1 DRC 2.1.1 "(97% women and girls)" was showing 8000%.
 
 ## Hosting decision (30 Nov 2026)
 Owner: **stay on Vercel. Everyone sees the same thing (no per-person access). A non-technical person updates the data every few months.** The owner agreed to put the real data online behind the shared password, and to keep that password.

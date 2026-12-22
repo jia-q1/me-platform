@@ -35,7 +35,7 @@ export function CountriesPage() {
       <PageHeader
         crumbs={[{ label: 'Home', to: '/' }, { label: 'Countries' }]}
         title="M&E by country"
-        meta="Status of every country in the portfolio. Select a country to see its map, results, resources and risks."
+        meta="Every country in the portfolio. Select a country to see its map, results, resources and risks."
         actions={<ViewToggle value={view} onChange={(v) => set('view', v)} />}
       />
       <Loaded state={data}>
@@ -60,14 +60,14 @@ export function CountriesPage() {
                 <SelectField label="Project" value={project} onChange={(v) => set('project', v)} options={[{ value: 'all', label: 'All projects' }, ...projects.map((p) => ({ value: p.id, label: p.name }))]} />
                 <SelectField label="Region" value={region} onChange={(v) => set('region', v)} options={[{ value: 'all', label: 'All regions' }, ...REGIONS.map((r) => ({ value: r, label: r }))]} />
                 <SelectField
-                  label="Reporting status"
+                  label="Results"
                   value={status}
                   onChange={(v) => set('status', v)}
                   options={[
                     { value: 'all', label: 'Any' },
-                    { value: 'submitted', label: 'Submitted' },
-                    { value: 'late', label: 'Late' },
-                    { value: 'missing', label: 'Missing' },
+                    { value: 'submitted', label: 'Results reported' },
+                    ...(countries.some((c) => c.submission === 'late') ? [{ value: 'late' as const, label: 'Late' }] : []),
+                    { value: 'missing', label: 'No results yet' },
                   ]}
                 />
                 <SearchField value={q} onChange={(v) => set('q', v)} placeholder="Country name" />
@@ -150,18 +150,23 @@ export function CountriesPage() {
                 </div>
               )}
 
-              <section className="panel panel-warn">
-                <h2 className="serif">Data gaps this quarter: {gaps.length} countries</h2>
-                <p>Have not submitted current-quarter results, or submitted values that are not yet validated. Their dashboards show the last validated quarter.</p>
-                <ul className="gap-list">
-                  {gaps.map((c) => (
-                    <li key={c.id}>
-                      <Link to={`/countries/${c.id}`}>{c.name}</Link> <SubmissionBadge status={c.submission} />{' '}
-                      <span className="muted">last submitted {c.lastSubmittedQuarter ?? 'never'}</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
+              {gaps.length > 0 && (
+                <section className="panel panel-warn">
+                  <h2 className="serif">No results reported yet: {gaps.length} {gaps.length === 1 ? 'country' : 'countries'}</h2>
+                  <p>
+                    These countries have no results in the trackers yet. Check with the country office, or see what the spreadsheet check found on{' '}
+                    <Link to="/data-issues">Data issues</Link>.
+                  </p>
+                  <ul className="gap-list">
+                    {gaps.map((c) => (
+                      <li key={c.id}>
+                        <Link to={`/countries/${c.id}`}>{c.name}</Link> <SubmissionBadge status={c.submission} />
+                        {c.lastSubmittedQuarter && <span className="muted"> latest results {c.lastSubmittedQuarter}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
             </>
           );
         }}

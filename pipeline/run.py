@@ -66,6 +66,9 @@ def apply_corrections(rows: list[dict], corrections: list[dict]) -> list[dict]:
         applied = bool(row) and same(now, c.get("was"))
         if applied:
             row["value"] = c["value"]
+            # Carried into the dataset (build.py), so the indicator card can say so.
+            where = row["funding"] or row["country"] or "Project"
+            row["corrected"] = {"label": f"{where}: {figure(row)['label']}", "was": now, "value": c["value"], "reason": c.get("reason") or ""}
         status.append({"id": c.get("id"), "applied": applied, "found": bool(row), "now": now})
     return status
 
@@ -140,7 +143,7 @@ def main(argv: list[str]) -> int:
     out.mkdir(parents=True, exist_ok=True)
     # utf-8-sig so Excel shows accented characters correctly.
     with open(out / "tidy.csv", "w", newline="", encoding="utf-8-sig") as f:
-        w = csv.DictWriter(f, fieldnames=COLUMNS)
+        w = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
     write_report(issues, folder, today, out)

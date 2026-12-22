@@ -20,6 +20,8 @@ PEOPLE = re.compile(
     re.I,
 )
 PERCENT = re.compile(r"%|percent|proportion", re.I)
+# "Number of people ... (97% women and girls)" is a count, not a percentage.
+COUNT_TITLE = re.compile(r"^\s*(number|no\.|#|total|volume|amount)\b", re.I)
 GROUPS = {"female": "women", "male": "men", "youth": "youth"}
 SEX_AGE = {"total", "female", "male", "youth"}
 
@@ -123,7 +125,7 @@ def figures(rows: list[dict], title: str) -> dict:
     """Targets, results, breakdowns and months from the tidy rows of one indicator."""
     totals = [r for r in rows if r["breakdown"] == "total"]
     texts = {r["text_value"] for r in rows if r["text_value"]}
-    kind = "yes-no" if texts & {"yes", "no"} else "percent" if PERCENT.search(title) else "number"
+    kind = "yes-no" if texts & {"yes", "no"} else "percent" if PERCENT.search(title) and not COUNT_TITLE.match(title) else "number"
     has_groups = any(r["breakdown"] in ("female", "male") for r in rows)
     counts_people = kind == "number" and (has_groups or bool(PEOPLE.search(title)))
 
@@ -223,6 +225,8 @@ def figures(rows: list[dict], title: str) -> dict:
         "monthly": monthly,
         # Nobody validates figures in the trackers yet.
         "validation": "awaiting" if has_results else "missing",
+        # Figures corrected on the Data issues page (run.py apply_corrections).
+        "corrections": [r["corrected"] for r in rows if r.get("corrected")],
     }
 
 
@@ -266,6 +270,8 @@ def roll_up(own: dict, children: list[dict], recalculate: bool = False) -> dict:
         if any(answers):
             own["yesNo"]["achieved"] = "yes" if all(x == "yes" for x in answers) else "no"
     own["validation"] = roll_validation([c["validation"] for c in children]) if children else own["validation"]
+    # A correction to a country figure also changes the project total.
+    own["corrections"] = own.get("corrections", []) + [x for c in children for x in c.get("corrections", [])]
     return own
 
 

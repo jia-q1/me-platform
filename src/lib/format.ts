@@ -61,9 +61,10 @@ export const resultStatusLabel: Record<ResultStatus, string> = {
 };
 
 export const submissionLabel: Record<SubmissionStatus, string> = {
-  submitted: 'Submitted',
+  // From the trackers: whether any result has been reported yet (pipeline/build.py).
+  submitted: 'Results reported',
   late: 'Late',
-  missing: 'Missing',
+  missing: 'No results yet',
 };
 
 export const validationLabel: Record<ValidationStatus, string> = {

@@ -71,9 +71,11 @@ export function HomePage() {
               </div>
               <div className="stats-grid stats-warn">
                 <StatTile
-                  label="CO submissions this quarter"
+                  label="Countries with results reported"
                   value={`${p.submissionsReceived} of ${p.submissionsExpected}`}
-                  sub={<Link to="/countries?status=late">See who hasn't submitted</Link>}
+                  sub={
+                    p.submissionsReceived < p.submissionsExpected ? <Link to="/countries?status=missing">See which have none yet</Link> : 'Every country has reported results'
+                  }
                 />
               </div>
 

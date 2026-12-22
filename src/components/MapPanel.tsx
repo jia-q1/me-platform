@@ -25,6 +25,8 @@ export interface MapPoint {
   group?: string;
   /** Optional link when the point is clicked. */
   to?: string;
+  /** Or: passed to the map's `onSelect` when clicked, to open something on the same page. */
+  select?: string;
 }
 
 const PALETTE = ['#0468B1', '#FD6925', '#00A3A1', '#7B4FA3', '#B8860B'];
@@ -37,7 +39,18 @@ const ALWAYS_LABEL_MAX = 5;
 
 type ValueFormat = (v: number | null) => string;
 
-export function MapPanel({ points, sizeLabel, valueFormat = num }: { points: MapPoint[]; sizeLabel?: string; valueFormat?: ValueFormat }) {
+export function MapPanel({
+  points,
+  sizeLabel,
+  valueFormat = num,
+  onSelect,
+}: {
+  points: MapPoint[];
+  sizeLabel?: string;
+  valueFormat?: ValueFormat;
+  /** Called with a point's `select` when it is clicked. */
+  onSelect?: (select: string) => void;
+}) {
   if (points.length === 0) {
     return <div className="map map-empty">No locations recorded yet.</div>;
   }
@@ -49,11 +62,21 @@ export function MapPanel({ points, sizeLabel, valueFormat = num }: { points: Map
   return (
     <figure className="map">
       <div className="map-note">Map layer: Impact Dashboard / Earth Engine, to be connected</div>
-      <LeafletMap points={points} color={color} describe={describe} />
+      <LeafletMap points={points} color={color} describe={describe} onSelect={onSelect} />
       {/* The circles can't be reached by keyboard or screen reader, so list the links as well. */}
       <ul className="sr-only" aria-label="Locations on the map">
         {points.map((p) => (
-          <li key={p.id}>{p.to ? <Link to={p.to}>{describe(p)}</Link> : describe(p)}</li>
+          <li key={p.id}>
+            {p.to ? (
+              <Link to={p.to}>{describe(p)}</Link>
+            ) : p.select && onSelect ? (
+              <button type="button" onClick={() => onSelect(p.select!)}>
+                {describe(p)}
+              </button>
+            ) : (
+              describe(p)
+            )}
+          </li>
         ))}
       </ul>
       <figcaption className="map-legend">
@@ -72,16 +95,28 @@ export function MapPanel({ points, sizeLabel, valueFormat = num }: { points: Map
   );
 }
 
-function LeafletMap({ points, color, describe }: { points: MapPoint[]; color: (g?: string) => string; describe: (p: MapPoint) => string }) {
+function LeafletMap({
+  points,
+  color,
+  describe,
+  onSelect,
+}: {
+  points: MapPoint[];
+  color: (g?: string) => string;
+  describe: (p: MapPoint) => string;
+  onSelect?: (select: string) => void;
+}) {
   const navigate = useNavigate();
   const navigateRef = useRef(navigate);
+  const onSelectRef = useRef(onSelect);
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
 
   useEffect(() => {
     navigateRef.current = navigate;
-  }, [navigate]);
+    onSelectRef.current = onSelect;
+  }, [navigate, onSelect]);
 
   // Create the map once.
   useEffect(() => {
@@ -121,7 +156,7 @@ function LeafletMap({ points, color, describe }: { points: MapPoint[]; color: (g
         weight: 2,
         fillColor: c,
         fillOpacity: 0.3,
-        className: p.to ? 'map-pt-link' : 'map-pt-static',
+        className: p.to || (p.select && onSelectRef.current) ? 'map-pt-link' : 'map-pt-static',
       });
       // Use textContent, not an HTML string, so names from the data can't inject markup.
       const tip = document.createElement('span');
@@ -130,6 +165,9 @@ function LeafletMap({ points, color, describe }: { points: MapPoint[]; color: (g
       if (p.to) {
         const to = p.to;
         marker.on('click', () => navigateRef.current(to));
+      } else if (p.select) {
+        const select = p.select;
+        marker.on('click', () => onSelectRef.current?.(select));
       }
       layer.addLayer(marker);
     }

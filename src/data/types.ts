@@ -128,6 +128,8 @@ export interface Indicator {
   monthly: MonthPoint[];
   status: ResultStatus;
   validation: ValidationStatus;
+  /** Figures corrected on the Data issues page that this indicator uses (a project KPI includes its countries'). */
+  corrections?: { label: string; was: number | null; value: number; reason: string }[];
 }
 
 /**

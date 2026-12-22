@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router';
 import type { GroupResult, Indicator, Split } from '../data/types';
 import { pct, pctText } from '../lib/format';
 import { cumulativeDirect, indicatorLabel, indicatorValue, progressPct, yesNoText } from '../lib/indicators';
@@ -126,6 +127,20 @@ export function IndicatorCard({
             </div>
           ))}
         </dl>
+      )}
+
+      {i.corrections && i.corrections.length > 0 && (
+        <div className="ind-corrected">
+          <strong>Corrected on the platform:</strong>{' '}
+          {i.corrections.map((c, n) => (
+            <span key={n}>
+              {n > 0 && '; '}
+              {c.label} {v(c.was)} → {v(c.value)}
+              {c.reason && <span className="muted"> ({c.reason})</span>}
+            </span>
+          ))}
+          . <Link to="/data-issues">See Data issues</Link>
+        </div>
       )}
 
       {children}

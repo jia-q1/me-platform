@@ -1280,6 +1280,65 @@ button.tab.tab-on {
 .issue-rows li.issue-row {
   margin: 12px 0 16px;
 }
+/* Country page: outputs that open in place */
+.output-section {
+  padding: 0;
+  /* Below the sticky header when a map location scrolls to it. */
+  scroll-margin-top: 96px;
+}
+.output-toggle {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 18px 24px;
+  background: none;
+  border: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.output-toggle:hover .row-title {
+  color: var(--undp);
+}
+.output-toggle .row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+.output-chevron {
+  color: var(--undp);
+  font-size: 18px;
+}
+.output-section.is-open {
+  border-color: var(--undp);
+}
+.output-body {
+  padding: 0 24px 20px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.output-progress {
+  min-width: 140px;
+}
+.output-progress .note {
+  display: block;
+  margin-top: 2px;
+}
+.output-more {
+  margin: 12px 0 0;
+  font-weight: 600;
+}
+.ind-corrected {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: #fff4e5;
+  border-left: 3px solid var(--warn);
+  font-size: 14px;
+}
 .issue-used {
   margin-top: 4px;
   padding: 6px 10px;
