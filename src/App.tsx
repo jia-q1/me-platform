@@ -13,6 +13,7 @@ import { FundingSourcesPage } from './pages/FundingSourcesPage';
 import { FundingSourcePage } from './pages/FundingSourcePage';
 import { FundingMapPage } from './pages/FundingMapPage';
 import { UpdatePage } from './pages/UpdatePage';
+import { FinancesPage } from './pages/FinancesPage';
 
 /**
  * Every screen and its URL. The comments match the screen codes in the prototype.
@@ -44,6 +45,9 @@ export default function App() {
             <Route path="/funding-sources" element={<FundingSourcesPage />} />
             <Route path="/funding-sources/:sourceId" element={<FundingSourcePage />} />
             <Route path="/funding-sources/:sourceId/where-funds-go" element={<FundingMapPage />} />
+
+            {/* Not on the Mural: the finance team's Power BI report */}
+            <Route path="/finances" element={<FinancesPage />} />
 
             {/* Not on the Mural: spreadsheets upload and forms */}
             <Route path="/update" element={<UpdatePage />} />

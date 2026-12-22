@@ -9,6 +9,7 @@ const NAV = [
   { to: '/projects', label: 'Projects' },
   { to: '/countries', label: 'Countries' },
   { to: '/funding-sources', label: 'Funding sources' },
+  { to: '/finances', label: 'Finances' },
   { to: '/analytics', label: 'Analytics' },
   ...(updatesAvailable ? [{ to: '/update', label: 'Update data' }] : []),
 ];

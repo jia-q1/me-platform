@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { getProject, listCountries, listFundingSources, listOutputs, listPhotos } from '../data/api';
 import { useData } from '../data/useData';
+import { financeDashboardsFor } from '../data/finance';
 import type { Period } from '../data/types';
 import { DemographicsPanel, MoneyOverview, OutputRow, PhotoGallery } from '../components/blocks';
 import { MapPanel } from '../components/MapPanel';
@@ -108,6 +109,11 @@ export function ProjectPage() {
                         <span>Next report due</span>
                         <strong>{date(project.nextReportDue)}</strong>
                       </div>
+                      {financeDashboardsFor(project.id).map((d) => (
+                        <Link key={d.id} className="btn-o btn-sm" to={`/finances?d=${d.id}`}>
+                          Finance dashboard: {d.name}
+                        </Link>
+                      ))}
                     </div>
                   }
                 />

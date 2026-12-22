@@ -43,6 +43,9 @@ Owner's choice, ideas 1, 2 and 5 from a brainstorm about non-technical users. It
 3. **Forms:** risks, map sites, contacts and photos are saved to `data/manual/`. The dev server merges them into `dataset.json` when serving it. They aren't part of the pipeline.
 When the platform is hosted, these endpoints (`/local-api/*`) need a real server and storage.
 
+## Finances page (`/finances`, Dec 2026)
+Owner's choice: **embed the finance team's Power BI report ("C3RT PMU Dashboard") instead of copying the figures**, so the money data stays in UNDP's systems. Finance data is by country office, not by output. The link and the dashboard pages are in `src/data/finance.ts` (Power BI "secure embed": each viewer signs in with their UNDP account and needs access to the report in Power BI; never use "Publish to web"). Tabs: REVIVE II, JSB HDP 2026, JSB HDP 2026 HQ and Venezuela (VEN, its own tab: not a tracker project). Project pages link to their tab. Each tab opens its page (`pageName`: the last part of the browser address on that Power BI page) with Power BI's page list hidden. The page-to-tab match was assumed from the order the owner sent the addresses (REVIVE II, VEN, JSB HDP 2026, JSB HDP 2026 HQ); confirm it. The Budget / Delivery tiles stay empty.
+
 ## Design sources (read these before changing screens)
 - `docs/design/mural-board.pdf`: the original wireframes, 13 frames
 - `docs/mural-notes.md`: **every sticky note transcribed**, including the real KPI lists per output. The notes are small in the PDF; use this file. The owner says many notes were thinking from the planning stage: keep them in mind, but they aren't strict requirements.
