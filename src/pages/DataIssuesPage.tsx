@@ -350,7 +350,7 @@ function IssueRow({ issue: i, onSaved }: { issue: Issue; onSaved: () => Promise<
               <fieldset className="issue-figures">
                 <legend>Which figure is wrong?</legend>
                 {figures.map((f) => (
-                  <label key={f.cell} className="check">
+                  <label key={f.cell} className="checkbox">
                     <input type="radio" name={`fig-${issueKey(i)}`} checked={cell === f.cell} onChange={() => setCell(f.cell)} />
                     {f.label}: <strong>{fig(f.value)}</strong> <span className="muted">(cell {f.cell.split('!').pop()})</span>
                   </label>
@@ -507,7 +507,7 @@ function CheckedPanel({ issues, checkFor, onChanged }: { issues: Issue[]; checkF
                 {c.by ? ` by ${c.by}` : ''}
                 {c.note ? `: ${c.note}` : ''}
               </span>{' '}
-              <button type="button" className="link-button" onClick={() => undo(c)}>
+              <button type="button" className="link-btn" onClick={() => undo(c)}>
                 Undo
               </button>
             </li>

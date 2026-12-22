@@ -25,6 +25,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
 
 import openpyxl
 from openpyxl.utils import get_column_letter
@@ -94,8 +95,17 @@ def read_tracker(path, project: dict, countries: Countries, today: date):
 
     found = [t for t in wb.sheetnames if plain(t) == plain(sheet)]
     if len(found) != 1:
-        problem = "Sheet not found" if not found else "More than one sheet has this name"
-        issue("error", None, f"{problem}. Sheets in the file: {', '.join(wb.sheetnames)}")
+        tabs = ", ".join(f"“{t}”" for t in wb.sheetnames)
+        if found:
+            problem = f"More than one tab is called “{sheet}”. Tabs in the file: {tabs}."
+        elif len(wb.sheetnames) == 1 and Path(path).stem.lower().startswith(wb.sheetnames[0].lower()[:20]):
+            # Excel names the only tab after the file (cut to 31 characters) when it opens a CSV.
+            problem = (f"This file has no “{sheet}” tab: its only tab is {tabs}, named after the file. That happens when a "
+                       "CSV file is opened in Excel and saved as .xlsx. A CSV keeps one tab and rounds the figures, so it "
+                       "can't be used. Download the tracker from SharePoint as an Excel file (.xlsx) instead.")
+        else:
+            problem = f"This file has no “{sheet}” tab. Tabs in the file: {tabs}. Check it's the right spreadsheet, and that the tab wasn't renamed."
+        issue("error", None, problem)
         return rows, issues, months
     ws = wb[found[0]]
 

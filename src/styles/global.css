@@ -1399,7 +1399,7 @@ button.tab.tab-on {
   font-weight: 600;
   margin-bottom: 6px;
 }
-.issue-figures .check {
+.issue-figures .checkbox {
   font-size: 14px;
 }
 .issue-form-buttons {
@@ -1408,15 +1408,6 @@ button.tab.tab-on {
 }
 .issue-checked {
   margin-top: 24px;
-}
-.link-button {
-  background: none;
-  border: 0;
-  padding: 0;
-  color: var(--undp);
-  text-decoration: underline;
-  cursor: pointer;
-  font: inherit;
 }
 .issue-more {
   margin-top: 16px;
@@ -1614,7 +1605,8 @@ code {
   color: var(--muted);
   padding: 0 4px;
 }
-.check {
+/* A checkbox or radio with its label. (Not .check: that's the upload check panel.) */
+.checkbox {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1622,7 +1614,7 @@ code {
   color: var(--ink);
   cursor: pointer;
 }
-.check input {
+.checkbox input {
   width: 18px;
   min-height: 18px;
   height: 18px;

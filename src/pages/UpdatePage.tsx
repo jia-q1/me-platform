@@ -543,7 +543,18 @@ function CheckView({
         </>
       )}
 
-      {result.changes && <ChangesView changes={result.changes} />}
+      {result.changes &&
+        (report && report.errors > 0 ? (
+          <>
+            <h3 className="check-h">What changes</h3>
+            <p className="muted">
+              Shown once every file can be read. A file that couldn't be read would look as if all its figures were removed, but nothing
+              changes: publishing is blocked until the problems are fixed.
+            </p>
+          </>
+        ) : (
+          <ChangesView changes={result.changes} />
+        ))}
 
       <div className="check-actions">
         <button type="button" className="btn" onClick={onPublish} disabled={blocked || publishing}>
@@ -891,7 +902,7 @@ function DonorsTab({ ref_, manual, reload }: TabProps) {
               const on = p.id in form.amounts;
               return (
                 <div key={p.id} className="donor-project">
-                  <label className="check">
+                  <label className="checkbox">
                     <input type="checkbox" checked={on} onChange={(e) => toggleProject(p.id, e.target.checked)} />
                     {p.name}
                   </label>
@@ -914,7 +925,7 @@ function DonorsTab({ ref_, manual, reload }: TabProps) {
               <div key={i} className="donor-report">
                 <input aria-label="Report" value={r.name} onChange={(e) => setReport(i, { name: e.target.value })} placeholder="e.g. Interim narrative report" />
                 <input aria-label="Due date" type="date" value={r.due} onChange={(e) => setReport(i, { due: e.target.value })} />
-                <label className="check">
+                <label className="checkbox">
                   <input type="checkbox" checked={r.submitted} onChange={(e) => setReport(i, { submitted: e.target.checked })} />
                   Sent
                 </label>
