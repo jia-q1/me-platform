@@ -1280,6 +1280,36 @@ button.tab.tab-on {
 .issue-rows li.issue-row {
   margin: 12px 0 16px;
 }
+.issue-used {
+  margin-top: 4px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--undp);
+  background: var(--ground);
+  color: var(--ink);
+}
+.issue-help h2 {
+  font-size: 20px;
+  margin: 0 0 4px;
+}
+.issue-help dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 32px;
+  margin: 12px 0 0;
+}
+.issue-help dt {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.issue-help dd {
+  margin: 0;
+  font-size: 15px;
+}
+@media (max-width: 760px) {
+  .issue-help dl {
+    grid-template-columns: 1fr;
+  }
+}
 .issue-actions {
   display: flex;
   flex-wrap: wrap;

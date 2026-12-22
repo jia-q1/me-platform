@@ -155,6 +155,30 @@ export function DataIssuesPage() {
         <StatTile label="Spreadsheets checked" value={date(report.generatedAt.slice(0, 10))} sub={plural(report.files.filter((f) => f.file).length, 'project')} />
       </div>
 
+      <section className="panel issue-help">
+        <h2 className="serif">What to do with an issue</h2>
+        <p className="note">Under each issue, "The platform uses" says which number is shown on the site while the issue is open.</p>
+        <dl>
+          <div>
+            <dt>Mark as checked</dt>
+            <dd>
+              Use this when you have looked into it and nothing needs to change. For example, the country office confirmed the figure is
+              right, or the issue doesn't affect what the site shows. <strong>No numbers change.</strong> The issue moves to the "Checked"
+              list at the bottom with your note, so others can see it has been dealt with. If the figure later changes in the spreadsheet,
+              the issue comes back.
+            </dd>
+          </div>
+          <div>
+            <dt>Correct a figure</dt>
+            <dd>
+              Use this when a number is wrong and you know the right one. Choose the wrong figure, type the right number and say who
+              confirmed it. <strong>The site uses your number straight away</strong>, and the totals are recalculated. Your number is used
+              only until the country office changes that cell in the spreadsheet. After that, the spreadsheet's number is used again.
+            </dd>
+          </div>
+        </dl>
+      </section>
+
       <FilterBar>
         <SelectField label="Project" value={project} onChange={(v) => setFilter('project', v)} options={[{ value: '', label: 'All projects' }, ...projects.map((p) => ({ value: p, label: p }))]} />
         <SelectField label="Country" value={country} onChange={(v) => setFilter('country', v)} options={[{ value: '', label: 'All countries' }, ...countryNames.map((c) => ({ value: c, label: c }))]} />
@@ -210,6 +234,42 @@ const byCountry = (a: string, b: string) => (a === NO_COUNTRY ? 1 : b === NO_COU
 /** "1,500", or "—". */
 const fig = (v: number | null | undefined) => (v == null ? '—' : num(v));
 
+/**
+ * Which number the platform shows while the issue is open, following pipeline/build.py:
+ * an indicator's target is its Total target row (female and male are shown as entered),
+ * a project target is the project row's figure, and results are the sum of the months.
+ */
+function numberUsed(i: Issue): string | null {
+  const f = i.figures ?? [];
+  const by = (label: string) => f.find((x) => x.label.startsWith(label));
+  switch (kindOf(i).id) {
+    case 'total': {
+      const m = i.message.match(/months add up to ([\d,]+(?:\.\d+)?)/);
+      return m ? `the months added up, ${m[1]}. The sheet's Total isn't used.` : 'the months added up. The sheet’s Total isn’t used.';
+    }
+    case 'gender': {
+      const total = by('Total');
+      const fem = by('Female');
+      const male = by('Male');
+      return total
+        ? `${fig(total.value)} as the target, from the Total target. Female (${fig(fem?.value)}) and male (${fig(male?.value)}) are shown as entered in the female/male breakdown.`
+        : 'the Total target as the target. Female and male are shown as entered.';
+    }
+    case 'project-target': {
+      const total = by('Total');
+      return total ? `${fig(total.value)}, the target on the project row. It isn’t replaced by the sum of the countries.` : 'the target on the project row.';
+    }
+    case 'no-target':
+      return 'the results are shown, but without progress against a target.';
+    case 'future':
+      return 'nothing: this figure is ignored until that month.';
+    case 'skipped':
+      return 'nothing: this row isn’t in the platform.';
+    default:
+      return null;
+  }
+}
+
 /** One open issue, with "Mark as checked" and (when it points to figures) "Correct a figure". */
 function IssueRow({ issue: i, onSaved }: { issue: Issue; onSaved: () => Promise<void> }) {
   const toast = useToast();
@@ -257,13 +317,28 @@ function IssueRow({ issue: i, onSaved }: { issue: Issue; onSaved: () => Promise<
       {i.indicator && <> · {i.indicator}</>}
       <br />
       {i.message} <span className="muted">({whereLabel(i.where)})</span>
+      {numberUsed(i) && (
+        <div className="issue-used">
+          <strong>The platform uses</strong> {numberUsed(i)}
+        </div>
+      )}
       {mode === 'none' ? (
         <div className="issue-actions">
-          <button type="button" className="btn-o btn-sm" onClick={() => setMode('check')}>
+          <button
+            type="button"
+            className="btn-o btn-sm"
+            onClick={() => setMode('check')}
+            title="The figure is fine, or it doesn't matter: nothing changes in the figures, the issue moves to the Checked list."
+          >
             Mark as checked
           </button>
           {figures.length > 0 && (
-            <button type="button" className="btn-o btn-sm" onClick={() => setMode('correct')}>
+            <button
+              type="button"
+              className="btn-o btn-sm"
+              onClick={() => setMode('correct')}
+              title="One of these numbers is wrong: type the right one. The platform uses it until the spreadsheet changes."
+            >
               Correct a figure
             </button>
           )}
