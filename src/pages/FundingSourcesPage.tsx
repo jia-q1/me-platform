@@ -76,7 +76,11 @@ export function FundingSourcesPage() {
                 />
                 <SearchField value={q} onChange={(v) => set('q', v)} placeholder="Donor name" />
               </FilterBar>
-              {filtered.length === 0 ? (
+              {sources.length === 0 ? (
+                <div className="empty">
+                  No donors added yet. Add them on <Link to="/update?tab=donors">Update data → Donors</Link>.
+                </div>
+              ) : filtered.length === 0 ? (
                 <div className="empty">No funding sources match these filters.</div>
               ) : (
                 <div className="grid-3">

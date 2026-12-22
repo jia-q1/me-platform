@@ -7,6 +7,7 @@ import { MapPanel } from '../components/MapPanel';
 import { ViewToggle } from '../components/ViewToggle';
 import { FilterBar, Loaded, Note, PageHeader, Panel, SearchField, SelectField, StatusBadge } from '../components/ui';
 import { pct, pctText, usdM, years } from '../lib/format';
+import { SHOW_ON_TRACK } from '../lib/settings';
 
 export function ProjectsPage() {
   const [params, setParams] = useSearchParams();
@@ -38,24 +39,26 @@ export function ProjectsPage() {
           const filtered = projects.filter(
             (p) =>
               (pillar === 'all' || p.pillar === pillar) &&
-              (status === 'all' || p.status === status) &&
+              (!SHOW_ON_TRACK || status === 'all' || p.status === status) &&
               (!q || p.name.toLowerCase().includes(q.toLowerCase())),
           );
           return (
             <>
               <FilterBar>
                 <SelectField label="Pillar" value={pillar} onChange={(v) => set('pillar', v)} options={[{ value: 'all', label: 'All pillars' }, ...pillars.map((p) => ({ value: p, label: p }))]} />
-                <SelectField
-                  label="Status"
-                  value={status}
-                  onChange={(v) => set('status', v)}
-                  options={[
-                    { value: 'all', label: 'All' },
-                    { value: 'on-track', label: 'On track' },
-                    { value: 'behind', label: 'Behind' },
-                    { value: 'no-data', label: 'No data' },
-                  ]}
-                />
+                {SHOW_ON_TRACK && (
+                  <SelectField
+                    label="Status"
+                    value={status}
+                    onChange={(v) => set('status', v)}
+                    options={[
+                      { value: 'all', label: 'All' },
+                      { value: 'on-track', label: 'On track' },
+                      { value: 'behind', label: 'Behind' },
+                      { value: 'no-data', label: 'No data' },
+                    ]}
+                  />
+                )}
                 <SearchField value={q} onChange={(v) => set('q', v)} placeholder="Project name" />
               </FilterBar>
 

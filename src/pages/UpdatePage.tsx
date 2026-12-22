@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { Link, useSearchParams } from 'react-router';
 import { listCountries, listOutputs, listProjects } from '../data/api';
 import { useData } from '../data/useData';
-import type { Country, Output, Project, RiskLevel } from '../data/types';
+import type { Country, FundingType, Output, Project, RiskLevel } from '../data/types';
 import {
   checkFiles,
   deleteItem,
@@ -17,6 +17,7 @@ import {
   publishUpload,
   refreshNow,
   saveContacts,
+  saveDonor,
   savePhotoDetails,
   saveRisk,
   saveSite,
@@ -29,6 +30,7 @@ import {
   type CheckResult,
   type Issue,
   type Manual,
+  type ManualDonor,
   type ManualPhoto,
   type ManualRisk,
   type ManualSite,
@@ -42,6 +44,7 @@ const TABS = [
   { id: 'spreadsheets', label: 'Spreadsheets' },
   { id: 'risks', label: 'Risks' },
   { id: 'sites', label: 'Map sites' },
+  { id: 'donors', label: 'Donors' },
   { id: 'contacts', label: 'Contacts' },
   { id: 'photos', label: 'Photos' },
 ] as const;
@@ -67,7 +70,7 @@ export function UpdatePage() {
       <PageHeader
         crumbs={[{ label: 'Home', to: '/' }, { label: 'Update data' }]}
         title="Update data"
-        meta="Bring in the latest project spreadsheets, and add what the spreadsheets don't have: risks, map sites, contacts and photos."
+        meta="Bring in the latest project spreadsheets, and add what the spreadsheets don't have: risks, map sites, donors, contacts and photos."
       />
       {!updatesAvailable ? (
         <Panel>
@@ -105,6 +108,8 @@ export function UpdatePage() {
                 <RisksTab ref_={r} manual={manual.data} reload={manual.reload} />
               ) : tab === 'sites' ? (
                 <SitesTab ref_={r} manual={manual.data} reload={manual.reload} />
+              ) : tab === 'donors' ? (
+                <DonorsTab ref_={r} manual={manual.data} reload={manual.reload} />
               ) : tab === 'contacts' ? (
                 <ContactsTab ref_={r} manual={manual.data} reload={manual.reload} />
               ) : (
@@ -782,6 +787,182 @@ function RowActions({ onEdit, onDelete, what }: { onEdit: () => void; onDelete: 
         Delete
       </button>
     </td>
+  );
+}
+
+// ---- Donors ---------------------------------------------------------------
+
+type DonorForm = {
+  id?: string;
+  name: string;
+  type: FundingType;
+  agreement: string;
+  startYear: string;
+  endYear: string;
+  /** Project id → amount as typed ('' = funds it, amount not known). Absent = doesn't fund it. */
+  amounts: Record<string, string>;
+  reports: { name: string; due: string; submitted: boolean }[];
+};
+const emptyDonor = (): DonorForm => ({ name: '', type: 'bilateral', agreement: '', startYear: '', endYear: '', amounts: {}, reports: [{ name: '', due: '', submitted: false }] });
+
+/** "1,250,000" or "$1.25m" → 1250000 */
+function parseAmount(s: string): number | null {
+  const t = s.replace(/[$,\s]/g, '').toLowerCase();
+  if (!t) return null;
+  const m = t.match(/^(\d+(?:\.\d+)?)(k|m)?$/);
+  if (!m) return NaN;
+  return Number(m[1]) * (m[2] === 'm' ? 1e6 : m[2] === 'k' ? 1e3 : 1);
+}
+
+const usd = (n: number | null) => (n == null ? 'amount not known' : `USD ${num(n)}`);
+
+function DonorsTab({ ref_, manual, reload }: TabProps) {
+  const [form, setForm] = useState<DonorForm>(emptyDonor);
+  const { busy, run } = useSaver(reload);
+  const toast = useToast();
+  const set = (k: 'name' | 'type' | 'agreement' | 'startYear' | 'endYear') => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
+  const setReport = (i: number, patch: Partial<DonorForm['reports'][number]>) =>
+    setForm({ ...form, reports: form.reports.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const toggleProject = (id: string, on: boolean) => {
+    const amounts = { ...form.amounts };
+    if (on) amounts[id] = '';
+    else delete amounts[id];
+    setForm({ ...form, amounts });
+  };
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const projects = Object.entries(form.amounts).map(([projectId, a]) => ({ projectId, amount: parseAmount(a) }));
+    if (projects.length === 0) return toast('Tick at least one project this donor funds.');
+    if (projects.some((p) => Number.isNaN(p.amount))) return toast('Write amounts as numbers, e.g. 1,250,000 or 1.25m.');
+    const reports = form.reports.filter((r) => r.name || r.due);
+    if (reports.some((r) => !r.name || !r.due)) return toast('Each report needs a name and a due date.');
+    const year = (s: string) => (s ? Number(s) : null);
+    const ok = await run(
+      () => saveDonor({ id: form.id, name: form.name, type: form.type, agreement: form.agreement, startYear: year(form.startYear), endYear: year(form.endYear), projects, reports }),
+      form.id ? 'Donor updated.' : 'Donor added.',
+    );
+    if (ok) setForm(emptyDonor());
+  }
+  const edit = (d: ManualDonor) =>
+    setForm({
+      id: d.id,
+      name: d.name,
+      type: d.type,
+      agreement: d.agreement ?? '',
+      startYear: d.startYear?.toString() ?? '',
+      endYear: d.endYear?.toString() ?? '',
+      amounts: Object.fromEntries(d.projects.map((p) => [p.projectId, p.amount == null ? '' : num(p.amount)])),
+      reports: [...d.reports, { name: '', due: '', submitted: false }],
+    });
+
+  return (
+    <div className="grid-form">
+      <Panel title={form.id ? 'Edit donor' : 'Add a donor'}>
+        <form className="form" onSubmit={submit}>
+          <Field label="Donor">
+            <input required value={form.name} onChange={set('name')} placeholder="e.g. Republic of Korea" />
+          </Field>
+          <Field label="Type">
+            <select value={form.type} onChange={set('type')}>
+              <option value="bilateral">Bilateral</option>
+              <option value="multilateral">Multilateral</option>
+              <option value="core">UNDP core</option>
+            </select>
+          </Field>
+          <Field label="Agreement number" hint="Optional, e.g. the Quantum award number">
+            <input value={form.agreement} onChange={set('agreement')} />
+          </Field>
+          <Field label="From year">
+            <input type="number" min={2000} max={2100} value={form.startYear} onChange={set('startYear')} placeholder="2026" />
+          </Field>
+          <Field label="To year">
+            <input type="number" min={2000} max={2100} value={form.endYear} onChange={set('endYear')} placeholder="2027" />
+          </Field>
+
+          <fieldset className="field-wide form-group">
+            <legend>Projects it funds, and how much (USD)</legend>
+            {ref_.projects.map((p) => {
+              const on = p.id in form.amounts;
+              return (
+                <div key={p.id} className="donor-project">
+                  <label className="check">
+                    <input type="checkbox" checked={on} onChange={(e) => toggleProject(p.id, e.target.checked)} />
+                    {p.name}
+                  </label>
+                  {on && (
+                    <input
+                      aria-label={`Amount for ${p.name}`}
+                      value={form.amounts[p.id]}
+                      onChange={(e) => setForm({ ...form, amounts: { ...form.amounts, [p.id]: e.target.value } })}
+                      placeholder="e.g. 1,250,000 (leave empty if not known)"
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </fieldset>
+
+          <fieldset className="field-wide form-group">
+            <legend>Reports owed to this donor</legend>
+            {form.reports.map((r, i) => (
+              <div key={i} className="donor-report">
+                <input aria-label="Report" value={r.name} onChange={(e) => setReport(i, { name: e.target.value })} placeholder="e.g. Interim narrative report" />
+                <input aria-label="Due date" type="date" value={r.due} onChange={(e) => setReport(i, { due: e.target.value })} />
+                <label className="check">
+                  <input type="checkbox" checked={r.submitted} onChange={(e) => setReport(i, { submitted: e.target.checked })} />
+                  Sent
+                </label>
+              </div>
+            ))}
+            <button type="button" className="link-btn" onClick={() => setForm({ ...form, reports: [...form.reports, { name: '', due: '', submitted: false }] })}>
+              + Add another report
+            </button>
+          </fieldset>
+
+          <FormButtons busy={busy} editing={!!form.id} onCancel={() => setForm(emptyDonor())} />
+        </form>
+      </Panel>
+      <Panel title="Donors" aside={<span>{plural(manual.donors.length, 'donor')}</span>}>
+        {manual.donors.length === 0 ? (
+          <Empty>No donors added yet. They appear under Funding sources, and their report dates on the home page.</Empty>
+        ) : (
+          <div className="table-wrap">
+            <table className="table table-sm">
+              <thead>
+                <tr>
+                  <th>Donor</th>
+                  <th>Projects</th>
+                  <th>Next report</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {manual.donors.map((d) => {
+                  const next = d.reports.find((r) => !r.submitted);
+                  return (
+                    <tr key={d.id}>
+                      <td>
+                        <Link to={`/funding-sources/${d.id}`}>{d.name}</Link>
+                      </td>
+                      <td className="cell-wrap">
+                        {d.projects.map((p) => (
+                          <div key={p.projectId}>
+                            {projectName(ref_, p.projectId)}: {usd(p.amount)}
+                          </div>
+                        ))}
+                      </td>
+                      <td>{next ? `${next.name}, ${date(next.due)}` : '—'}</td>
+                      <RowActions onEdit={() => edit(d)} onDelete={() => run(() => deleteItem('donors', d.id), 'Donor deleted.')} what={d.name} />
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+    </div>
   );
 }
 

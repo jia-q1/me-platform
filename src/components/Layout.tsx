@@ -49,8 +49,7 @@ export function Layout({ children }: { children: ReactNode }) {
       {mode === 'local' && (
         <div className="sample-banner" role="note">
           <div className="in">
-            <strong>Real tracker data, local preview only.</strong> Budgets and funding aren't in the trackers yet. "On track" uses a
-            provisional rule.
+            <strong>Real tracker data, local preview only.</strong> Budgets and funding aren't in the trackers yet.
           </div>
         </div>
       )}

@@ -19,7 +19,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import { configFromEnv, gate } from './auth.js';
-import { applyItem, cleanContacts, emptyManual, HttpError, mergeManual, newId, photoDetails, photoExt, PHOTO_TYPES, text, type Manual } from './manual.js';
+import { applyItem, cleanContacts, emptyManual, HttpError, ITEM_KINDS, mergeManual, newId, photoDetails, photoExt, PHOTO_TYPES, text, type ItemKind, type Manual } from './manual.js';
 
 type Env = Record<string, string>;
 
@@ -436,10 +436,10 @@ export function localData(env: Env): Plugin {
             await saveManual(m);
             return sendJson(res, 200, item);
           }
-          const item = p.match(/^\/local-api\/manual\/(risks|sites|photos)(?:\/([\w-]+))?$/);
+          const item = p.match(new RegExp(`^/local-api/manual/(${ITEM_KINDS})(?:/([\\w-]+))?$`));
           if (item) {
             const m = await loadManual();
-            const { saved, removedFile } = applyItem(m, item[1] as 'risks' | 'sites' | 'photos', method, item[2], method === 'PUT' ? await body() : {});
+            const { saved, removedFile } = applyItem(m, item[1] as ItemKind, method, item[2], method === 'PUT' ? await body() : {});
             if (removedFile) await unlink(path.join(photoDir, removedFile)).catch(() => {});
             await saveManual(m);
             return sendJson(res, 200, saved ?? { ok: true });

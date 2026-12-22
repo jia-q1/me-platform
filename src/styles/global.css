@@ -1432,6 +1432,58 @@ code {
 .form .form-actions {
   margin-top: 4px;
 }
+/* Donors form: projects with amounts, and the reports list */
+.form-group {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px 16px 16px;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+.form-group legend {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 4px;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.check input {
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  padding: 0;
+  margin: 0;
+  flex: none;
+}
+.donor-project {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 12px;
+  align-items: center;
+}
+.donor-report {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.form-group .link-btn {
+  justify-self: start;
+}
+@media (max-width: 640px) {
+  .donor-project,
+  .donor-report {
+    grid-template-columns: 1fr;
+  }
+}
 .hint {
   font-weight: 400;
   font-size: 13px;

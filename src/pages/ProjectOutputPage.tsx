@@ -6,6 +6,7 @@ import { IndicatorCard } from '../components/IndicatorCard';
 import { Empty, Loaded, PageHeader, StatusBadge, TabLinks, ValidationBadge } from '../components/ui';
 import { num, usdM } from '../lib/format';
 import { indicatorLabel, indicatorValue, onTrackSummary, outputLabel, yesNoText } from '../lib/indicators';
+import { SHOW_ON_TRACK } from '../lib/settings';
 
 type Tab = 'kpis' | 'infrastructure' | 'countries';
 
@@ -28,6 +29,8 @@ export function ProjectOutputPage({ tab }: { tab: Tab }) {
           const countryName = (id: string) => countries.find((c) => c.id === id)?.name ?? id;
           const allCountryIndicators = output.byCountry.flatMap((r) => r.indicators);
           const others = allCountryIndicators.filter((i) => i.projectIndicatorId === null);
+          // Finance figures are by country office, not by output: hide the column until there are some.
+          const hasMoney = output.byCountry.some((r) => r.budget != null || r.expenditure != null);
           return (
             <>
               <PageHeader
@@ -110,9 +113,9 @@ export function ProjectOutputPage({ tab }: { tab: Tab }) {
                       <thead>
                         <tr>
                           <th>Country</th>
-                          <th className="num">Indicators on track</th>
-                          <th className="num">Spent / budget</th>
-                          <th>Status</th>
+                          <th className="num">{SHOW_ON_TRACK ? 'Indicators on track' : 'Indicators'}</th>
+                          {hasMoney && <th className="num">Spent / budget</th>}
+                          {SHOW_ON_TRACK && <th>Status</th>}
                           <th>Data</th>
                         </tr>
                       </thead>
@@ -122,13 +125,17 @@ export function ProjectOutputPage({ tab }: { tab: Tab }) {
                             <td>
                               <Link to={`/countries/${r.countryId}/outputs/${output.id}`}>{countryName(r.countryId)} →</Link>
                             </td>
-                            <td className="num">{onTrackSummary(r.indicators).text}</td>
-                            <td className="num">
-                              {usdM(r.expenditure)} / {usdM(r.budget)}
-                            </td>
-                            <td>
-                              <StatusBadge status={r.status} />
-                            </td>
+                            <td className="num">{SHOW_ON_TRACK ? onTrackSummary(r.indicators).text : r.indicators.length}</td>
+                            {hasMoney && (
+                              <td className="num">
+                                {usdM(r.expenditure)} / {usdM(r.budget)}
+                              </td>
+                            )}
+                            {SHOW_ON_TRACK && (
+                              <td>
+                                <StatusBadge status={r.status} />
+                              </td>
+                            )}
                             <td>
                               <ValidationBadge status={r.validation} />
                             </td>

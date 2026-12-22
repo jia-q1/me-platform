@@ -7,6 +7,7 @@ import { IndicatorCard } from '../components/IndicatorCard';
 import { Loaded, PageHeader, Panel, ProgressBar, StatTile, StatusBadge } from '../components/ui';
 import { num, usdM } from '../lib/format';
 import { indicatorLabel, onTrackSummary, outputLabel } from '../lib/indicators';
+import { SHOW_ON_TRACK } from '../lib/settings';
 
 export function CountryOutputPage() {
   const { countryId = '', outputId = '' } = useParams();
@@ -55,17 +56,33 @@ export function CountryOutputPage() {
               </Panel>
 
               <div className="grid-2">
-                <Panel title="Results against targets" aside={<StatusBadge status={result.status} />}>
-                  <div className="big-pct serif">{onTrack.text}</div>
-                  <p className="muted">indicators on track in {country.name}</p>
-                  <ProgressBar value={onTrack.pct} label="Indicators on track" />
-                </Panel>
+                {SHOW_ON_TRACK ? (
+                  <Panel title="Results against targets" aside={<StatusBadge status={result.status} />}>
+                    <div className="big-pct serif">{onTrack.text}</div>
+                    <p className="muted">indicators on track in {country.name}</p>
+                    <ProgressBar value={onTrack.pct} label="Indicators on track" />
+                  </Panel>
+                ) : (
+                  <Panel title="Results against targets">
+                    <div className="big-pct serif">{result.indicators.length}</div>
+                    <p className="muted">indicators reported in {country.name}. Each one's progress against its target is shown below.</p>
+                  </Panel>
+                )}
                 <Panel title="Resources for this output">
-                  <div className="stats-row">
-                    <StatTile label="Budget (USD)" value={usdM(result.budget)} />
-                    <StatTile label="Expenditure (USD)" value={usdM(result.expenditure)} />
-                  </div>
-                  <p className="note">Source: Quantum, output-level project ID {result.quantumOutputId ?? '—'}</p>
+                  {result.budget != null || result.expenditure != null ? (
+                    <>
+                      <div className="stats-row">
+                        <StatTile label="Budget (USD)" value={usdM(result.budget)} />
+                        <StatTile label="Expenditure (USD)" value={usdM(result.expenditure)} />
+                      </div>
+                      <p className="note">Source: Quantum, output-level project ID {result.quantumOutputId ?? '—'}</p>
+                    </>
+                  ) : (
+                    <p className="muted">
+                      Budget and spending are tracked by country office, not by output.{' '}
+                      <Link to="/finances">See the finance dashboard</Link>.
+                    </p>
+                  )}
                 </Panel>
               </div>
 

@@ -7,6 +7,7 @@ import { HBars } from '../components/charts';
 import { Badge, Loaded, Note, PageHeader, Panel, PendingButton, PeriodSelect, ProgressBar, StatTile } from '../components/ui';
 import { date, num, pct, pctText, usdM, years } from '../lib/format';
 import { fundingTypeLabel } from './FundingSourcesPage';
+import { SHOW_ON_TRACK } from '../lib/settings';
 
 const obligationBadge = (o: ReportingObligation) => {
   switch (o.status) {
@@ -66,17 +67,24 @@ export function FundingSourcePage() {
                 <Panel title="Results this funding supports">
                   <div className="stats-row">
                     <StatTile label="People reached" value={num(f.peopleReached)} />
-                    <StatTile label="Outputs on track" value={f.outputsTotal == null ? '—' : `${f.outputsOnTrack}/${f.outputsTotal}`} />
+                    {SHOW_ON_TRACK && (
+                      <StatTile label="Outputs on track" value={f.outputsTotal == null ? '—' : `${f.outputsOnTrack}/${f.outputsTotal}`} />
+                    )}
                   </div>
                   <Note>Attribution rule: {f.attributionRule ?? 'pro rata to funding share or earmarked outputs only, to be agreed'}.</Note>
                 </Panel>
 
-                <Panel title="Expenditure by pillar">
-                  <HBars rows={f.byPillar.map((p) => ({ label: p.pillar, value: p.amount }))} />
-                </Panel>
-                <Panel title="Expenditure by output">
-                  <HBars rows={f.byOutput.map((p) => ({ label: p.label, value: p.amount }))} />
-                </Panel>
+                {/* Donors typed in on Update data have no spending breakdown yet: hide the empty charts. */}
+                {f.byPillar.length > 0 && (
+                  <Panel title="Expenditure by pillar">
+                    <HBars rows={f.byPillar.map((p) => ({ label: p.pillar, value: p.amount }))} />
+                  </Panel>
+                )}
+                {f.byOutput.length > 0 && (
+                  <Panel title="Expenditure by output">
+                    <HBars rows={f.byOutput.map((p) => ({ label: p.label, value: p.amount }))} />
+                  </Panel>
+                )}
 
                 <Panel title="Projects funded">
                   <ul className="link-list">

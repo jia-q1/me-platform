@@ -6,6 +6,7 @@ import { Link, NavLink } from 'react-router';
 import type { DataState } from '../data/useData';
 import type { Period, ResultStatus, RiskLevel, SubmissionStatus, ValidationStatus } from '../data/types';
 import { periodLabel, resultStatusLabel, submissionLabel, validationLabel } from '../lib/format';
+import { SHOW_ON_TRACK } from '../lib/settings';
 
 // ---------------------------------------------------------------------------
 // Status badges
@@ -22,9 +23,9 @@ const submissionTone: Record<SubmissionStatus, Tone> = { submitted: 'good', late
 const validationTone: Record<ValidationStatus, Tone> = { validated: 'good', awaiting: 'warn', missing: 'bad' };
 const riskTone: Record<RiskLevel, Tone> = { high: 'bad', medium: 'warn', low: 'neutral' };
 
-export const StatusBadge = ({ status }: { status: ResultStatus }) => (
-  <Badge tone={resultTone[status]}>{resultStatusLabel[status]}</Badge>
-);
+/** Renders nothing while "on track" is switched off (src/lib/settings.ts). */
+export const StatusBadge = ({ status }: { status: ResultStatus }) =>
+  SHOW_ON_TRACK ? <Badge tone={resultTone[status]}>{resultStatusLabel[status]}</Badge> : null;
 export const SubmissionBadge = ({ status }: { status: SubmissionStatus }) => (
   <Badge tone={submissionTone[status]}>{submissionLabel[status]}</Badge>
 );

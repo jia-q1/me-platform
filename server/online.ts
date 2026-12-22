@@ -12,7 +12,7 @@
  * This file doesn't know about Vercel: api/update.ts connects it to Blob and to Python,
  * and a local test connects it to folders on disk.
  */
-import { applyItem, cleanContacts, emptyManual, HttpError, mergeManual, newId, photoDetails, photoExt, PHOTO_TYPES, text, type Manual } from './manual.js';
+import { applyItem, cleanContacts, emptyManual, HttpError, ITEM_KINDS, mergeManual, newId, photoDetails, photoExt, PHOTO_TYPES, text, type ItemKind, type Manual } from './manual.js';
 
 export interface Store {
   get(path: string): Promise<Uint8Array | null>;
@@ -196,10 +196,10 @@ export function createHandler(store: Store, runPipeline: RunPipeline) {
       await saveManual(m);
       return json(200, item);
     }
-    const item = route.match(/^manual\/(risks|sites|photos)(?:\/([\w-]+))?$/);
+    const item = route.match(new RegExp(`^manual/(${ITEM_KINDS})(?:/([\\w-]+))?$`));
     if (item) {
       const m = await loadManual();
-      const { saved, removedFile } = applyItem(m, item[1] as 'risks' | 'sites' | 'photos', method, item[2], method === 'PUT' ? await body() : {});
+      const { saved, removedFile } = applyItem(m, item[1] as ItemKind, method, item[2], method === 'PUT' ? await body() : {});
       if (removedFile) await store.del([`photos/${removedFile}`]);
       await saveManual(m);
       return json(200, saved ?? { ok: true });

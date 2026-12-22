@@ -6,7 +6,7 @@
  * nothing to save to, so the page says so instead.
  */
 import { isLocalRealData, isOnline, reloadData } from './api';
-import type { Contact, RiskLevel, Site } from './types';
+import type { Contact, FundingType, RiskLevel, Site } from './types';
 
 export const updatesAvailable = isLocalRealData || isOnline;
 /** On the published site: no automatic updates from a folder, only uploads. */
@@ -98,11 +98,24 @@ export interface ManualPhoto {
   date: string | null;
 }
 
+/** A donor typed in on the Donors tab (server/manual.ts Donor). */
+export interface ManualDonor {
+  id: string;
+  name: string;
+  type: FundingType;
+  agreement?: string;
+  startYear: number | null;
+  endYear: number | null;
+  projects: { projectId: string; amount: number | null }[];
+  reports: { name: string; due: string; submitted: boolean }[];
+}
+
 export interface Manual {
   risks: ManualRisk[];
   sites: ManualSite[];
   photos: ManualPhoto[];
   contacts: { portfolio: Contact | null; projects: Record<string, Contact> };
+  donors: ManualDonor[];
 }
 
 async function call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
@@ -151,7 +164,8 @@ export const getManual = () => call<Manual>(`${BASE}/manual`);
 export const saveRisk = (r: Omit<ManualRisk, 'id'> & { id?: string }) => call<ManualRisk>(`${BASE}/manual/risks`, { method: 'PUT', body: r }).then(changed);
 export const saveSite = (s: Omit<ManualSite, 'id'> & { id?: string }) => call<ManualSite>(`${BASE}/manual/sites`, { method: 'PUT', body: s }).then(changed);
 export const savePhotoDetails = (p: Omit<ManualPhoto, 'file'>) => call<ManualPhoto>(`${BASE}/manual/photos`, { method: 'PUT', body: p }).then(changed);
-export const deleteItem = (kind: 'risks' | 'sites' | 'photos', id: string) => call(`${BASE}/manual/${kind}/${id}`, { method: 'DELETE' }).then(changed);
+export const saveDonor = (d: Omit<ManualDonor, 'id'> & { id?: string }) => call<ManualDonor>(`${BASE}/manual/donors`, { method: 'PUT', body: d }).then(changed);
+export const deleteItem = (kind: 'risks' | 'sites' | 'photos' | 'donors', id: string) => call(`${BASE}/manual/${kind}/${id}`, { method: 'DELETE' }).then(changed);
 export const saveContacts = (c: Manual['contacts']) => call<Manual['contacts']>(`${BASE}/contacts`, { method: 'PUT', body: c }).then(changed);
 
 /**

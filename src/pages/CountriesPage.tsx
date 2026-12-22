@@ -6,6 +6,7 @@ import { FilterBar, Loaded, PageHeader, Panel, SearchField, SelectField, Submiss
 import { MapPanel } from '../components/MapPanel';
 import { ViewToggle } from '../components/ViewToggle';
 import { pct, pctText, usdM } from '../lib/format';
+import { SHOW_ON_TRACK } from '../lib/settings';
 
 const REGIONS: Region[] = ['Africa', 'Arab States', 'Asia and the Pacific', 'Europe and Central Asia', 'Latin America and the Caribbean'];
 
@@ -50,7 +51,7 @@ export function CountriesPage() {
           const gaps = countries.filter((c) => c.submission !== 'submitted');
           const outputsOnTrack = (countryId: string) => {
             const rows = outputs.flatMap((o) => o.byCountry.filter((r) => r.countryId === countryId));
-            return `${rows.filter((r) => r.status === 'on-track').length} of ${rows.length}`;
+            return SHOW_ON_TRACK ? `${rows.filter((r) => r.status === 'on-track').length} of ${rows.length}` : `${rows.length}`;
           };
 
           return (
@@ -116,7 +117,7 @@ export function CountriesPage() {
                         <strong>{pctText(pct(c.expenditure, c.budget))}</strong>
                       </span>
                       <span className="kv">
-                        <span>Outputs on track</span>
+                        <span>{SHOW_ON_TRACK ? 'Outputs on track' : 'Outputs'}</span>
                         <strong>{outputsOnTrack(c.id)}</strong>
                       </span>
                     </Link>

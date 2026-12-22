@@ -6,6 +6,7 @@ import { Link } from 'react-router';
 import type { Demographics, Indicator, Photo, ResultStatus, Risk } from '../data/types';
 import { date, num, pct, pctText, usdM } from '../lib/format';
 import { onTrackSummary } from '../lib/indicators';
+import { SHOW_ON_TRACK } from '../lib/settings';
 import { Note, Panel, ProgressBar, RiskBadge, StatTile, StatusBadge } from './ui';
 
 export function DemographicsPanel({ data }: { data: Demographics }) {
@@ -140,19 +141,25 @@ export function OutputRow({
         <div className="eyebrow-sm">{eyebrow}</div>
         <div className="row-title">{title}</div>
       </div>
-      <div className="row-metric">
-        <div className="demo-top">
-          <span>Indicators on track</span>
-          <strong>{onTrack.text}</strong>
+      {/* Without "on track", the indicator count is already in the eyebrow. */}
+      {SHOW_ON_TRACK && (
+        <div className="row-metric">
+          <div className="demo-top">
+            <span>Indicators on track</span>
+            <strong>{onTrack.text}</strong>
+          </div>
+          <ProgressBar value={onTrack.pct} />
         </div>
-        <ProgressBar value={onTrack.pct} />
-      </div>
-      <div className="row-metric-sm">
-        <span>Spent / budget</span>
-        <strong>
-          {usdM(expenditure)} / {usdM(budget)}
-        </strong>
-      </div>
+      )}
+      {/* Finance figures are by country office, not by output: only show this once there are some. */}
+      {(budget != null || expenditure != null) && (
+        <div className="row-metric-sm">
+          <span>Spent / budget</span>
+          <strong>
+            {usdM(expenditure)} / {usdM(budget)}
+          </strong>
+        </div>
+      )}
       <StatusBadge status={status} />
       <span className="row-arrow" aria-hidden="true">→</span>
     </Link>

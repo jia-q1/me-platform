@@ -40,7 +40,7 @@ One shared username and password for the whole site, checked on the server. Noth
 Owner's choice, ideas 1, 2 and 5 from a brainstorm about non-technical users. It works with `npm run dev:data` (server: `localData` in `server/local.ts`, at `/local-api/`) and on the published site (server: `server/online.ts`, at `/api/update/`). Both answer the same requests. Form logic shared by both is in `server/manual.ts`. The client is `src/data/updates.ts`. With `npm run dev` (sample data) the page says updating isn't available. It has a "How to update the data" guide for the occasional updater.
 1. **Automatic updates:** the dev server watches `data/raw/` (and `TRACKERS_FOLDER`, e.g. a OneDrive-synced SharePoint folder) and re-runs the pipeline. Open pages get a "New data arrived" banner (Vite HMR custom event `cbme:data-updated`).
 2. **Upload → check → publish:** uploads go to `data/staging/<id>/`. The pipeline runs there with `--folder/--out/--compare`, and the page shows `report.json` and `changes.json`. Publish copies the files to `data/raw/<today>/` and re-runs. Publishing is blocked while there are errors.
-3. **Forms:** risks, map sites, contacts and photos are saved to `data/manual/`. The dev server merges them into `dataset.json` when serving it. They aren't part of the pipeline.
+3. **Forms:** risks, map sites, donors, contacts and photos are saved to `data/manual/`. **Donors** (Dec 2026, `cleanDonor`/`mergeDonors` in `server/manual.ts`) become the dataset's `fundingSources`: name, type, agreement, years, amount per project and reports owed. They also set each project's `fundingSourceIds` and `nextReportDue`, and the home page deadlines. Spending by donor, pillar or output isn't known, so those stay empty and the empty charts are hidden. The dev server merges them into `dataset.json` when serving it. They aren't part of the pipeline.
 When the platform is hosted, these endpoints (`/local-api/*`) need a real server and storage.
 
 ## Finances page (`/finances`, Dec 2026)
@@ -91,7 +91,7 @@ npm run build    # typecheck + production build (sample data only)
 - **Donor attribution rule:** pro rata to funding share, or earmarked outputs only. Shown as "to be agreed".
 - **Analytics as a layer:** a note suggests making Analytics "a layer not a fourth view" on the landing page. Currently it's a fourth tile, a nav item and its own page. What "layer" means in practice isn't agreed.
 - **Report availability by year:** a note suggests this instead of "Report due" on `/funding-sources`. Currently that page has a Report due filter and shows the next report date on each card.
-- **When is a KPI "on track"?** The trackers don't say. `status` needs a rule from the owner (e.g. achieved ≥ the share of target expected by now) before the pipeline can set it.
+- **When is a KPI "on track"?** The trackers don't say. `status` needs a rule from the owner (e.g. achieved ≥ the share of target expected by now) before the pipeline can set it. **Until then the labels are hidden** (owner, Dec 2026): `SHOW_ON_TRACK = false` in `src/lib/settings.ts` hides status badges, "X of Y on track" counts and the status filter.
 - **Activity level:** the purpose note says results are tracked by country, output *and activity*. The data model stops at output and KPI.
 - **What "ID" means:** probably Impact Dashboard ("Analytics and linkage with ID").
 - **Who sees what:** the planning board says CO staff are "linked to projects". This may mean access limited by project.

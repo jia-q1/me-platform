@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { getProject, listCountries, listFundingSources, listOutputs, listPhotos } from '../data/api';
 import { useData } from '../data/useData';
 import { financeDashboardsFor } from '../data/finance';
+import { SHOW_ON_TRACK } from '../lib/settings';
 import type { Period } from '../data/types';
 import { DemographicsPanel, MoneyOverview, OutputRow, PhotoGallery } from '../components/blocks';
 import { MapPanel } from '../components/MapPanel';
@@ -100,10 +101,8 @@ export function ProjectPage() {
                   footer={
                     <div className="stats-row" style={{ marginTop: 20 }}>
                       <div className="kv-block">
-                        <span>Outputs on track</span>
-                        <strong>
-                          {onTrack} of {outputs.length}
-                        </strong>
+                        <span>{SHOW_ON_TRACK ? 'Outputs on track' : 'Outputs'}</span>
+                        <strong>{SHOW_ON_TRACK ? `${onTrack} of ${outputs.length}` : outputs.length}</strong>
                       </div>
                       <div className="kv-block">
                         <span>Next report due</span>

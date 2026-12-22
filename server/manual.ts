@@ -25,9 +25,27 @@ export interface Manual {
   sites: { id: string; name: string; countryId: string; projectId: string; outputId?: string; lat: number; lng: number; peopleReached: number | null }[];
   photos: { id: string; file: string; caption: string; countryId: string | null; projectId: string | null; date: string | null }[];
   contacts: { portfolio: Contact | null; projects: Record<string, Contact> };
+  /** Donors, typed in by hand: the trackers have no funding data (Dec 2026). */
+  donors: Donor[];
 }
 
-export const emptyManual = (): Manual => ({ risks: [], sites: [], photos: [], contacts: { portfolio: null, projects: {} } });
+export interface Donor {
+  id: string;
+  name: string;
+  type: 'bilateral' | 'multilateral' | 'core';
+  agreement?: string;
+  startYear: number | null;
+  endYear: number | null;
+  /** How much the donor gives to each project, in USD (null = not known yet). */
+  projects: { projectId: string; amount: number | null }[];
+  /** Reports owed to the donor. */
+  reports: { name: string; due: string; submitted: boolean }[];
+}
+
+export type ItemKind = 'risks' | 'sites' | 'photos' | 'donors';
+export const ITEM_KINDS = 'risks|sites|photos|donors';
+
+export const emptyManual = (): Manual => ({ risks: [], sites: [], photos: [], contacts: { portfolio: null, projects: {} }, donors: [] });
 
 export const PHOTO_TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
 
@@ -73,6 +91,45 @@ export function cleanSite(b: Record<string, unknown>): Manual['sites'][number] {
   };
 }
 
+const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+const yearOrNull = (v: unknown): number | null => {
+  const n = numOrNull(v);
+  return n != null && Number.isInteger(n) && n >= 2000 && n <= 2100 ? n : null;
+};
+
+export function cleanDonor(b: Record<string, unknown>): Donor {
+  const name = text(b.name, 120);
+  if (!name) throw new HttpError(400, 'A donor needs a name.');
+  const type = text(b.type) as Donor['type'];
+  const projects = (Array.isArray(b.projects) ? b.projects : []).flatMap((x) => {
+    const p = (x ?? {}) as Record<string, unknown>;
+    const projectId = text(p.projectId, 80);
+    if (!projectId) return [];
+    const amount = numOrNull(p.amount);
+    if (amount != null && amount < 0) throw new HttpError(400, 'Amounts can’t be negative.');
+    return [{ projectId, amount }];
+  });
+  if (projects.length === 0) throw new HttpError(400, 'Choose at least one project this donor funds.');
+  const reports = (Array.isArray(b.reports) ? b.reports : []).flatMap((x) => {
+    const r = (x ?? {}) as Record<string, unknown>;
+    const rName = text(r.name, 160);
+    const due = text(r.due, 10);
+    if (!rName && !due) return [];
+    if (!rName || !isDate(due)) throw new HttpError(400, 'Each report needs a name and a due date.');
+    return [{ name: rName, due, submitted: r.submitted === true }];
+  });
+  return {
+    id: text(b.id, 40) || newId(),
+    name,
+    type: ['bilateral', 'multilateral', 'core'].includes(type) ? type : 'bilateral',
+    agreement: optText(b.agreement, 120),
+    startYear: yearOrNull(b.startYear),
+    endYear: yearOrNull(b.endYear),
+    projects,
+    reports: reports.sort((a, c) => (a.due < c.due ? -1 : 1)),
+  };
+}
+
 function cleanContact(b: unknown): Contact | null {
   const c = (b ?? {}) as Record<string, unknown>;
   const contact = { name: text(c.name, 120), title: text(c.title, 120), email: text(c.email, 160) };
@@ -107,7 +164,7 @@ export function photoExt(name: unknown): string {
  * Applies a form change (PUT/DELETE on risks, sites or photos) to `m`.
  * Returns the saved item and, for a deleted photo, its file so the caller can remove it.
  */
-export function applyItem(m: Manual, kind: 'risks' | 'sites' | 'photos', method: string, id: string | undefined, b: Record<string, unknown>) {
+export function applyItem(m: Manual, kind: ItemKind, method: string, id: string | undefined, b: Record<string, unknown>) {
   const list = m[kind] as { id: string; file?: string }[];
   if (method === 'DELETE' && id) {
     const i = list.findIndex((x) => x.id === id);
@@ -118,6 +175,7 @@ export function applyItem(m: Manual, kind: 'risks' | 'sites' | 'photos', method:
   let saved: { id: string; [field: string]: unknown };
   if (kind === 'risks') saved = cleanRisk(b);
   else if (kind === 'sites') saved = cleanSite(b);
+  else if (kind === 'donors') saved = { ...cleanDonor(b) };
   else {
     const existing = m.photos.find((x) => x.id === text(b.id, 40));
     if (!existing) throw new HttpError(404, 'Photo not found.');
@@ -136,5 +194,63 @@ export function mergeManual(ds: Record<string, any>, m: Manual, photoBase: strin
   if (m.contacts.portfolio && ds.portfolio) ds.portfolio.focalPoint = m.contacts.portfolio;
   ds.sites = m.sites;
   ds.photos = m.photos.map(({ file, ...p }) => ({ ...p, url: `${photoBase}${file}` }));
+  if (m.donors.length > 0) mergeDonors(ds, m.donors);
   return ds;
+}
+
+/** A report's status on the funding pages: due = within the next 30 days. */
+function reportStatus(r: Donor['reports'][number], today: string, soon: string) {
+  if (r.submitted) return 'submitted';
+  if (r.due < today) return 'overdue';
+  return r.due <= soon ? 'due' : 'upcoming';
+}
+
+/**
+ * Donors from the form become the dataset's funding sources (types.ts FundingSource).
+ * Only contributions and reports are known: spending by donor, pillar or output isn't,
+ * and how results are credited to a donor is still to be agreed, so those stay empty.
+ */
+function mergeDonors(ds: Record<string, any>, donors: Donor[]) {
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const soon = new Date(now.getTime() + 30 * 864e5).toISOString().slice(0, 10);
+  const projectsById = new Map<string, any>((ds.projects ?? []).map((p: any) => [p.id, p]));
+  const sum = (xs: (number | null)[]) => (xs.some((x) => x != null) ? xs.reduce<number>((s, x) => s + (x ?? 0), 0) : null);
+
+  ds.fundingSources = donors.map((d) => {
+    const projects = d.projects.map((p) => ({ projectId: p.projectId, amount: p.amount, countryIds: projectsById.get(p.projectId)?.countryIds ?? [] }));
+    return {
+      id: d.id,
+      name: d.name,
+      type: d.type,
+      agreement: d.agreement ?? null,
+      startYear: d.startYear,
+      endYear: d.endYear,
+      contribution: sum(d.projects.map((p) => p.amount)),
+      expenditure: null,
+      attributionRule: null,
+      projects,
+      byCountry: [...new Set(projects.flatMap((p) => p.countryIds as string[]))].map((countryId) => ({ countryId, amount: null })),
+      byPillar: [],
+      byOutput: [],
+      obligations: d.reports.map((r) => ({ name: r.name, due: r.due, status: reportStatus(r, today, soon) })),
+      peopleReached: null,
+      outputsOnTrack: null,
+      outputsTotal: null,
+    };
+  });
+
+  // Each project: who funds it, and the next report it owes.
+  for (const p of ds.projects ?? []) {
+    const funders = donors.filter((d) => d.projects.some((x) => x.projectId === p.id));
+    p.fundingSourceIds = funders.map((d) => d.id);
+    const next = funders.flatMap((d) => d.reports.filter((r) => !r.submitted)).sort((a, b) => (a.due < b.due ? -1 : 1))[0];
+    p.nextReportDue = next?.due ?? null;
+  }
+  if (ds.portfolio) {
+    ds.portfolio.deadlines = donors
+      .flatMap((d) => d.reports.filter((r) => !r.submitted).map((r) => ({ label: `${d.name}: ${r.name}`, date: r.due })))
+      .sort((a, b) => (a.date < b.date ? -1 : 1))
+      .slice(0, 5);
+  }
 }
