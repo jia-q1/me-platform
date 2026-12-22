@@ -42,6 +42,9 @@ from cleaning import (
     tidy_text,
 )
 
+# The first tab of the example file made by example.py. A workbook with it is refused.
+EXAMPLE_TAB = "EXAMPLE - read me"
+
 COLUMNS = [
     "project", "output_no", "output", "level", "indicator_code", "indicator",
     "country", "funding", "co_indicator_code", "co_indicator", "breakdown",
@@ -92,6 +95,11 @@ def read_tracker(path, project: dict, countries: Countries, today: date):
     # Downloading as ODS turns spaces in tab names into underscores, so treat them the same.
     def plain(tab):
         return tidy_text(tab.replace("_", " ")).lower()
+
+    if EXAMPLE_TAB in wb.sheetnames:
+        issue("error", None, "This is the example file: its numbers are made up. Press “Download” on the "
+                             "Update data page to get the real spreadsheet, fill that in, and upload it.")
+        return rows, issues, months
 
     found = [t for t in wb.sheetnames if plain(t) == plain(sheet)]
     if len(found) != 1:

@@ -4,6 +4,7 @@
  *
  *   state.json                     what is published now: the spreadsheets, the report, the dataset
  *   published/<id>/dataset.json    each published dataset (kept as history)
+ *   published/<id>/example-*.xlsx  the example spreadsheets, made when first asked for
  *   raw/<date>-<id>/<file>.xlsx    each published spreadsheet (kept as history)
  *   staging/<id>/...               an upload that has been checked but not published yet
  *   manual.json, photos/<file>     what people added through the forms
@@ -14,9 +15,11 @@
  */
 import {
   applyItem,
+  attachmentHeaders,
   changesFigures,
   cleanContacts,
   emptyManual,
+  exampleName,
   HttpError,
   ITEM_KINDS,
   mergeManual,
@@ -25,6 +28,7 @@ import {
   photoExt,
   PHOTO_TYPES,
   text,
+  XLSX_TYPE,
   type Correction,
   type ItemKind,
   type Manual,
@@ -53,6 +57,8 @@ interface ProcessResult {
   report: { errors: number; generatedAt: string; files: unknown[] } | null;
   changes: unknown;
   dataset: Record<string, any> | null;
+  /** With `example`: the example spreadsheet (base64). */
+  example?: string | null;
 }
 
 /** Sends spreadsheets (base64) to the Python pipeline and returns what it read. */
@@ -63,6 +69,8 @@ export type RunPipeline = (
     corrections: Correction[];
     /** No upload: read the published spreadsheets again (after a correction). */
     rebuild?: boolean;
+    /** Make the example version of one published spreadsheet (pipeline/example.py). */
+    example?: { projectId: string; name: string; data: string };
   },
   request: Request,
 ) => Promise<ProcessResult>;
@@ -176,6 +184,33 @@ export function createHandler(store: Store, runPipeline: RunPipeline) {
     await writeJson('state.json', { ...state, report: result.report, datasetPath } satisfies State);
   }
 
+  /** A published spreadsheet to download: the real one, or the example made from it. */
+  async function download(kind: 'download' | 'example', projectId: string, request: Request): Promise<Response> {
+    const state = await loadState();
+    const f = state?.files.find((x) => x.projectId === projectId);
+    if (!state || !f) return json(404, { error: "There's no published spreadsheet for this project yet." });
+    if (kind === 'download') {
+      const b = await store.get(f.path);
+      if (!b) throw new HttpError(500, `The published file for ${f.project} is missing from storage.`);
+      return new Response(Buffer.from(b), { headers: attachmentHeaders(f.file) });
+    }
+    // Made once per published version, then kept.
+    const cached = `published/${state.id}/example-${projectId}.xlsx`;
+    let b = await store.get(cached);
+    if (!b) {
+      const src = await store.get(f.path);
+      if (!src) throw new HttpError(500, `The published file for ${f.project} is missing from storage.`);
+      const result = await runPipeline(
+        { uploaded: [], current: [], corrections: [], example: { projectId, name: f.file, data: toBase64(src) } },
+        request,
+      );
+      if (!result.example) throw new HttpError(500, "The example couldn't be made.");
+      b = Buffer.from(result.example, 'base64');
+      await store.put(cached, b, XLSX_TYPE);
+    }
+    return new Response(Buffer.from(b), { headers: attachmentHeaders(exampleName(f.file)) });
+  }
+
   const lastRun = (s: State | null) => (s ? { at: s.publishedAt, trigger: 'upload', ok: true, message: null } : null);
 
   async function route(request: Request): Promise<Response> {
@@ -210,6 +245,8 @@ export function createHandler(store: Store, runPipeline: RunPipeline) {
       const state = await loadState();
       return json(200, { running: false, lastRun: lastRun(state), watching: [], trackersFolder: null, online: true, report: state?.report ?? null });
     }
+    const file = route.match(/^(download|example)\/([\w-]{1,40})$/);
+    if (file && method === 'GET') return download(file[1] as 'download' | 'example', file[2], request);
     if (route === 'check' && method === 'POST') {
       const b = await body();
       return json(200, await check(Array.isArray(b.files) ? b.files : [], request));

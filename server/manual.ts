@@ -332,3 +332,24 @@ function mergeDonors(ds: Record<string, any>, donors: Donor[]) {
       .slice(0, 5);
   }
 }
+
+// ---- Spreadsheet downloads (Update data page) --------------------------------
+
+export const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/** The example's file name: different from the real one, so it can't be mistaken for it. */
+export const exampleName = (name: string) => `EXAMPLE - ${name}`;
+export const isExampleName = (name: string) => /^EXAMPLE\b/i.test(name);
+/** Same wording as pipeline/reader.py and api/process.py. */
+export const EXAMPLE_REFUSED =
+  'This is the example file: its numbers are made up. Press “Download” on the Update data page to get the real spreadsheet, fill that in, and upload it.';
+
+/** Headers that make the browser save the file under its own name. */
+export function attachmentHeaders(name: string): Record<string, string> {
+  const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  return {
+    'Content-Type': XLSX_TYPE,
+    'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+    'Cache-Control': 'no-store',
+  };
+}

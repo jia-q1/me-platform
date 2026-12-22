@@ -1553,6 +1553,12 @@ code {
   text-decoration: underline;
   cursor: pointer;
 }
+.file-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  white-space: nowrap;
+}
 .link-btn-bad {
   color: var(--bad);
 }

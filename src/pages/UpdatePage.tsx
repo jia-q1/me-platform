@@ -11,6 +11,8 @@ import {
   checkFiles,
   deleteItem,
   discardUpload,
+  downloadUrl,
+  exampleUrl,
   getManual,
   getStatus,
   photoUrl,
@@ -225,6 +227,7 @@ function SpreadsheetsTab() {
                     <th>Spreadsheet</th>
                     {!online && <th>Last saved</th>}
                     <th className="num">Figures read</th>
+                    <th>To fill in</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -234,11 +237,28 @@ function SpreadsheetsTab() {
                       <td>{f.file ?? <span className="text-bad">Missing: {f.message}</span>}</td>
                       {!online && <td>{f.modified ? when(f.modified) : '—'}</td>}
                       <td className="num">{num(f.figures)}</td>
+                      <td>
+                        {f.file && (
+                          <span className="file-links">
+                            <a href={downloadUrl(f.projectId)} download title={`Download ${f.file}, with the figures in the platform now`}>
+                              Download
+                            </a>
+                            <a href={exampleUrl(f.projectId)} download title="The same spreadsheet with made-up numbers">
+                              See an example
+                            </a>
+                          </span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            <p className="muted">
+              <strong>Download</strong> gives you the spreadsheet the platform uses now, ready to fill in with the new numbers and
+              upload below. <strong>See an example</strong> is the same spreadsheet filled in with made-up numbers, with a "Read me"
+              tab explaining what goes where. The example can't be uploaded.
+            </p>
             <IssueSummary issues={report.issues} />
             {report.issues.length > 0 && (
               <p>
@@ -284,10 +304,13 @@ function HowToUpdate({ open }: { open: boolean }) {
       </summary>
       <ol className="how-to-steps">
         <li>
-          <strong>Download the latest spreadsheets from SharePoint</strong>, one per project, as Excel files (<code>.xlsx</code>).
+          <strong>Get the spreadsheet for each project.</strong> Either press <strong>Download</strong> under "Data in the platform
+          now" and type the new numbers in (<strong>See an example</strong> shows a filled-in one), or download the latest version
+          the country offices filled in on SharePoint, as an Excel file (<code>.xlsx</code>).
           <span className="hint-block">
-            If SharePoint only offers PDF, CSV or ODS: choose <strong>Download as ODS</strong>, open the file in Excel, then{' '}
-            <strong>File → Save As → Excel Workbook (.xlsx)</strong>, keeping the same name. Don't use CSV: it rounds some figures.
+            Save it as an Excel Workbook (<code>.xlsx</code>), keeping the same name. If SharePoint only offers PDF, CSV or ODS:
+            choose <strong>Download as ODS</strong>, open the file in Excel, then <strong>File → Save As → Excel Workbook (.xlsx)</strong>.
+            Don't use CSV: it rounds some figures.
           </span>
         </li>
         <li>

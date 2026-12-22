@@ -183,6 +183,11 @@ const changed = <T,>(v: T): T => {
 export const getStatus = () => call<Status>(`${BASE}/status`);
 export const refreshNow = () => call<{ lastRun: LastRun | null }>(`${BASE}/refresh`, { method: 'POST' }).then(changed);
 
+/** The spreadsheet the platform uses now for a project, to download and fill in. */
+export const downloadUrl = (projectId: string) => `${BASE}/download/${encodeURIComponent(projectId)}`;
+/** The same spreadsheet with made-up numbers, to show what a filled-in one looks like. */
+export const exampleUrl = (projectId: string) => `${BASE}/example/${encodeURIComponent(projectId)}`;
+
 /** The published site accepts up to 4.5 MB per request, so the spreadsheets are checked against that. */
 const MAX_UPLOAD = 4_000_000;
 

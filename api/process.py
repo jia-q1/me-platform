@@ -13,6 +13,10 @@ JSON out:
   {"uploaded": [...], "kept": [...], "unmatched": [...],  which file is used for which project
    "report": ..., "changes": ..., "dataset": ...}         as written by pipeline/run.py
 
+Or, to make the example spreadsheet for the Update data page (pipeline/example.py):
+  in:  {"example": {"projectId": ..., "name": ..., "data": base64}}
+  out: {"example": base64}
+
 Test on your own computer:  python api/process.py < request.json
 """
 from __future__ import annotations
@@ -32,6 +36,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "pipeline"))
 
 import run  # noqa: E402  (pipeline/run.py)
+from example import make_example  # noqa: E402  (pipeline/example.py)
+
+
+EXAMPLE_REFUSED = "This is the example file: its numbers are made up. Press “Download” on the Update data page to get the real spreadsheet, fill that in, and upload it."  # same wording as server/manual.ts
 
 
 def matches(pattern: str, name: str) -> bool:
@@ -42,7 +50,18 @@ def is_tracker(name: str) -> bool:
     return name.lower().endswith(".xlsx") and not name.startswith("~$")
 
 
+def example(req: dict) -> dict:
+    with tempfile.TemporaryDirectory() as tmp:
+        src, dst = Path(tmp) / Path(str(req.get("name") or "tracker.xlsx")).name, Path(tmp) / "example.xlsx"
+        src.write_bytes(base64.b64decode(req["data"]))
+        with contextlib.redirect_stdout(io.StringIO()):
+            make_example(str(req["projectId"]), src, dst)
+        return {"example": base64.b64encode(dst.read_bytes()).decode("ascii")}
+
+
 def process(payload: dict) -> dict:
+    if payload.get("example"):
+        return example(payload["example"])
     projects = tomllib.loads((ROOT / "pipeline/config/projects.toml").read_text("utf-8"))["project"]
     project_for = lambda name: next((p for p in projects if matches(p["file"], name)), None)
 
@@ -58,6 +77,8 @@ def process(payload: dict) -> dict:
             p = project_for(name)
             if not is_tracker(name):
                 unmatched.append({"file": name, "reason": "Not an Excel workbook (.xlsx)."})
+            elif name.lower().startswith("example"):
+                unmatched.append({"file": name, "reason": EXAMPLE_REFUSED})
             elif not p:
                 unmatched.append({"file": name, "reason": "The file name doesn't match any project."})
             elif any(u["projectId"] == p["id"] for u in uploaded):

@@ -19,7 +19,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import { configFromEnv, gate } from './auth.js';
-import { applyItem, changesFigures, cleanContacts, emptyManual, HttpError, ITEM_KINDS, mergeManual, newId, photoDetails, photoExt, PHOTO_TYPES, text, type ItemKind, type Manual } from './manual.js';
+import { applyItem, attachmentHeaders, changesFigures, cleanContacts, emptyManual, EXAMPLE_REFUSED, exampleName, HttpError, isExampleName, ITEM_KINDS, mergeManual, newId, photoDetails, photoExt, PHOTO_TYPES, text, type ItemKind, type Manual } from './manual.js';
 
 type Env = Record<string, string>;
 
@@ -48,6 +48,11 @@ function sendJson(res: ServerResponse, status: number, body: unknown) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   res.end(JSON.stringify(body));
+}
+
+function sendFile(res: ServerResponse, name: string, data: Buffer) {
+  for (const [k, v] of Object.entries(attachmentHeaders(name))) res.setHeader(k, v);
+  res.end(data);
 }
 
 async function readJson<T>(file: string): Promise<T | null> {
@@ -152,9 +157,9 @@ export function localData(env: Env): Plugin {
       const python = env.PYTHON || 'python';
       const trackersFolder = env.TRACKERS_FOLDER?.trim() ? path.resolve(root, env.TRACKERS_FOLDER.trim()) : null;
 
-      function runPython(args: string[]): Promise<{ code: number | null; stdout: string; stderr: string }> {
+      function runPython(args: string[], script = 'pipeline/run.py'): Promise<{ code: number | null; stdout: string; stderr: string }> {
         return new Promise((resolve) => {
-          const child = spawn(python, ['pipeline/run.py', ...args], { cwd: root, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+          const child = spawn(python, [script, ...args], { cwd: root, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
           let stdout = '';
           let stderr = '';
           child.stdout.on('data', (d) => (stdout += d));
@@ -292,6 +297,7 @@ export function localData(env: Env): Plugin {
           const name = path.basename(String(f.name ?? ''));
           const project = projectFor(name);
           if (!isTrackerName(name)) unmatched.push({ file: name, reason: 'Not an Excel workbook (.xlsx).' });
+          else if (isExampleName(name)) unmatched.push({ file: name, reason: EXAMPLE_REFUSED });
           else if (!project) unmatched.push({ file: name, reason: "The file name doesn't match any project." });
           else if (uploaded.some((u) => u.projectId === project.id))
             unmatched.push({ file: name, reason: `Another file for ${project.name} was already added. Upload one file per project.` });
@@ -343,6 +349,32 @@ export function localData(env: Env): Plugin {
         await rm(dir, { recursive: true, force: true });
         await update('upload');
         return { folder: path.relative(root, folder).split(path.sep).join('/') };
+      }
+
+      /** The published spreadsheet for a project, to download and fill in. */
+      async function currentFile(projectId: string): Promise<string> {
+        const p = projects.find((x) => x.id === projectId);
+        if (!p) throw new HttpError(404, 'Unknown project.');
+        const folder = await currentFolder();
+        const f = (await readdir(folder).catch(() => [] as string[])).find((n) => isTrackerName(n) && globMatches(p.file, n));
+        if (!f) throw new HttpError(404, `There's no spreadsheet for ${p.name} yet.`);
+        return path.join(folder, f);
+      }
+
+      /** The same spreadsheet with made-up numbers and a "Read me" tab (pipeline/example.py). */
+      async function exampleFile(projectId: string): Promise<{ name: string; data: Buffer }> {
+        const src = await currentFile(projectId);
+        const dir = path.join(dirs.staging, `example-${randomUUID().slice(0, 8)}`);
+        await mkdir(dir, { recursive: true });
+        try {
+          const dst = path.join(dir, 'example.xlsx');
+          const r = await runPython([projectId, src, dst], 'pipeline/example.py');
+          const data = await readFile(dst).catch(() => null);
+          if (!data) throw new HttpError(500, `The example couldn't be made: ${lastLines(r.stderr || r.stdout)}`);
+          return { name: exampleName(path.basename(src)), data };
+        } finally {
+          await rm(dir, { recursive: true, force: true });
+        }
       }
 
       // ---- 5. Forms: risks, sites, contacts, photos ---------------------------
@@ -400,6 +432,14 @@ export function localData(env: Env): Plugin {
               trackersFolder,
               report: await readJson(path.join(dirs.out, 'report.json')),
             });
+          }
+          const download = p.match(/^\/local-api\/(download|example)\/([\w-]+)$/);
+          if (download && method === 'GET') {
+            const file =
+              download[1] === 'download'
+                ? await currentFile(download[2]).then(async (f) => ({ name: path.basename(f), data: await readFile(f) }))
+                : await exampleFile(download[2]);
+            return sendFile(res, file.name, file.data);
           }
           if (p === '/local-api/refresh' && method === 'POST') {
             await syncFromTrackersFolder();
