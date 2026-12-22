@@ -45,8 +45,8 @@ export function HomePage() {
           <div className="eyebrow eyebrow-light">Crisis Bureau · Monitoring and evaluation</div>
           <h1 className="serif">Results, resources and risk across the crisis portfolio</h1>
           <p>
-            Results against targets from the country offices' trackers, with budget and spending from the finance dashboard. One view
-            by project, by country and by funding source.
+            Track results against targets and link them to budget and spending. One view by project, by country and by funding
+            source.
           </p>
           <div className="hero-actions">
             <Link to="/countries?view=map" className="btn-w">
@@ -66,14 +66,8 @@ export function HomePage() {
               <div className="stats-grid stats-hero">
                 <StatTile label="Active projects" value={p.activeProjects} />
                 <StatTile label="Countries" value={p.countries} />
-                {p.budget != null || p.expenditure != null ? (
-                  <>
-                    <StatTile label="Budget (USD)" value={usdM(p.budget)} />
-                    <StatTile label="Delivery rate" value={pctText(pct(p.expenditure, p.budget))} />
-                  </>
-                ) : (
-                  <StatTile label="Budget and spending" value={<Link to="/finances">Finances →</Link>} sub="Finance team's dashboard" />
-                )}
+                <StatTile label="Budget (USD)" value={usdM(p.budget)} />
+                <StatTile label="Delivery rate" value={pctText(pct(p.expenditure, p.budget))} />
               </div>
               <div className="stats-grid stats-warn">
                 <StatTile

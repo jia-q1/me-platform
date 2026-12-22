@@ -1,11 +1,10 @@
-import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { getFundingSource, listAnalyticsTools, listProjects } from '../data/api';
 import { useData } from '../data/useData';
-import type { Period, ReportingObligation } from '../data/types';
+import type { ReportingObligation } from '../data/types';
 import { AnalyticsLinks } from '../components/blocks';
 import { HBars } from '../components/charts';
-import { Badge, Loaded, Note, PageHeader, Panel, PendingButton, PeriodSelect, ProgressBar, StatTile } from '../components/ui';
+import { Badge, Loaded, Note, PageHeader, Panel, PendingButton, ProgressBar, StatTile } from '../components/ui';
 import { date, num, pct, pctText, usdM, years } from '../lib/format';
 import { fundingTypeLabel } from './FundingSourcesPage';
 import { SHOW_ON_TRACK } from '../lib/settings';
@@ -25,12 +24,10 @@ const obligationBadge = (o: ReportingObligation) => {
 
 export function FundingSourcePage() {
   const { sourceId = '' } = useParams();
-  const [period, setPeriod] = useState<Period>('since-start');
-
   const data = useData(
     () =>
       Promise.all([getFundingSource(sourceId), listProjects(), listAnalyticsTools()]).then(([source, projects, tools]) => (source ? { source, projects, tools } : null)),
-    [sourceId, period],
+    [sourceId],
   );
 
   return (
@@ -46,7 +43,6 @@ export function FundingSourcePage() {
                 meta={`${fundingTypeLabel[f.type]} · Agreement ${f.agreement ?? '—'} · ${years(f.startYear, f.endYear)}`}
                 actions={
                   <>
-                    <PeriodSelect value={period} onChange={setPeriod} />
                     <Link className="btn" to={`/funding-sources/${f.id}/where-funds-go`}>
                       Where the funds go
                     </Link>

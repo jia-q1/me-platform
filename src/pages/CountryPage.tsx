@@ -1,17 +1,13 @@
-import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { getCountry, listAnalyticsTools, listOutputsInCountry, listPhotos, listProjects, listSites } from '../data/api';
 import { useData } from '../data/useData';
-import type { Period } from '../data/types';
 import { AnalyticsLinks, DemographicsPanel, MoneyOverview, OutputRow, PhotoGallery, RiskList } from '../components/blocks';
 import { MapPanel } from '../components/MapPanel';
-import { Loaded, Note, PageHeader, Panel, PendingButton, PeriodSelect, SubmissionBadge } from '../components/ui';
+import { Loaded, Note, PageHeader, Panel, PendingButton, SubmissionBadge } from '../components/ui';
 import { usdM } from '../lib/format';
 
 export function CountryPage() {
   const { countryId = '' } = useParams();
-  const [period, setPeriod] = useState<Period>('quarter');
-
   const data = useData(
     () =>
       Promise.all([
@@ -22,7 +18,7 @@ export function CountryPage() {
         listPhotos({ countryId }),
         listAnalyticsTools(),
       ]).then(([country, outputs, projects, sites, photos, tools]) => (country ? { country, outputs, projects, sites, photos, tools } : null)),
-    [countryId, period],
+    [countryId],
   );
 
   return (
@@ -49,7 +45,6 @@ export function CountryPage() {
                 }
                 actions={
                   <>
-                    <PeriodSelect value={period} onChange={setPeriod} />
                     <PendingButton>Generate report draft</PendingButton>
                   </>
                 }

@@ -3,15 +3,17 @@ import { getOutput, getProject, listCountries } from '../data/api';
 import { useData } from '../data/useData';
 import type { Country, CountryIndicator } from '../data/types';
 import { IndicatorCard } from '../components/IndicatorCard';
-import { Empty, Loaded, PageHeader, StatusBadge, TabLinks, ValidationBadge } from '../components/ui';
+import { Empty, Loaded, PageHeader, PeriodSelect, StatusBadge, TabLinks, ValidationBadge } from '../components/ui';
 import { num, usdM } from '../lib/format';
 import { indicatorLabel, indicatorValue, onTrackSummary, outputLabel, yesNoText } from '../lib/indicators';
+import { forPeriod, periodWindow, usePeriod } from '../lib/period';
 import { SHOW_ON_TRACK } from '../lib/settings';
 
 type Tab = 'kpis' | 'infrastructure' | 'countries';
 
 export function ProjectOutputPage({ tab }: { tab: Tab }) {
   const { projectId = '', outputId = '' } = useParams();
+  const [period, setPeriod] = usePeriod();
 
   const data = useData(async () => {
     const [project, output, countries] = await Promise.all([getProject(projectId), getOutput(outputId), listCountries()]);
@@ -27,7 +29,8 @@ export function ProjectOutputPage({ tab }: { tab: Tab }) {
           const hasInfrastructureTab = output.infrastructure.length > 0;
           if (tab === 'infrastructure' && !hasInfrastructureTab) return <Navigate to={base} replace />;
           const countryName = (id: string) => countries.find((c) => c.id === id)?.name ?? id;
-          const allCountryIndicators = output.byCountry.flatMap((r) => r.indicators);
+          const window = periodWindow(period, project.reportingPeriod);
+          const allCountryIndicators = output.byCountry.flatMap((r) => r.indicators).map((i) => forPeriod(i, window));
           const others = allCountryIndicators.filter((i) => i.projectIndicatorId === null);
           // Finance figures are by country office, not by output: hide the column until there are some.
           const hasMoney = output.byCountry.some((r) => r.budget != null || r.expenditure != null);
@@ -43,6 +46,7 @@ export function ProjectOutputPage({ tab }: { tab: Tab }) {
                 eyebrow={`${outputLabel(output)} · ${project.name} · all countries`}
                 title={output.title}
                 meta={<StatusBadge status={output.status} />}
+                actions={tab === 'kpis' && <PeriodSelect value={period} onChange={setPeriod} />}
               />
               <TabLinks
                 tabs={[
@@ -59,7 +63,7 @@ export function ProjectOutputPage({ tab }: { tab: Tab }) {
                   ) : (
                     <div className="stack">
                       {output.indicators.map((i) => (
-                        <IndicatorCard key={i.id} indicator={i} showTrend context="Total of all countries">
+                        <IndicatorCard key={i.id} indicator={forPeriod(i, window)} showTrend context="Total of all countries" window={window}>
                           <CountryContributions rows={allCountryIndicators.filter((c) => c.projectIndicatorId === i.id)} countries={countries} outputId={output.id} />
                         </IndicatorCard>
                       ))}
@@ -71,7 +75,12 @@ export function ProjectOutputPage({ tab }: { tab: Tab }) {
                       <p className="muted">These are country offices' own indicators that don't add up to one of the KPIs above.</p>
                       <div className="grid-2">
                         {others.map((i) => (
-                          <IndicatorCard key={i.id} indicator={i} context={<Link to={`/countries/${i.countryId}/outputs/${output.id}`}>{countryName(i.countryId)} →</Link>} />
+                          <IndicatorCard
+                            key={i.id}
+                            indicator={i}
+                            window={window}
+                            context={<Link to={`/countries/${i.countryId}/outputs/${output.id}`}>{countryName(i.countryId)} →</Link>}
+                          />
                         ))}
                       </div>
                     </>

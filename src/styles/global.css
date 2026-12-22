@@ -1256,6 +1256,27 @@ button.tab.tab-on {
 .issue-list li {
   margin: 4px 0;
 }
+/* Data issues page */
+.issue-group + .issue-group {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.issue-kind {
+  font-size: 16px;
+  margin: 0 0 4px;
+}
+.issue-group .note {
+  margin: 0 0 8px;
+}
+.issue-rows {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 14px;
+}
+.issue-rows li {
+  margin: 8px 0;
+}
 .issue-more {
   margin-top: 16px;
   font-size: 15px;

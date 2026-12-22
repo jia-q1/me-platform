@@ -11,7 +11,12 @@ const NAV = [
   { to: '/funding-sources', label: 'Funding sources' },
   { to: '/finances', label: 'Finances' },
   { to: '/analytics', label: 'Analytics' },
-  ...(updatesAvailable ? [{ to: '/update', label: 'Update data' }] : []),
+  ...(updatesAvailable
+    ? [
+        { to: '/data-issues', label: 'Data issues' },
+        { to: '/update', label: 'Update data' },
+      ]
+    : []),
 ];
 
 export function Layout({ children }: { children: ReactNode }) {

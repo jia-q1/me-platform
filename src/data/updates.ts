@@ -19,6 +19,10 @@ export interface Issue {
   /** "Sheet!Cell" */
   where: string;
   message: string;
+  /** The country of the spreadsheet row, when the issue points to one. Missing in reports from before Dec 2026. */
+  country?: string | null;
+  /** That row's indicator code and title. */
+  indicator?: string | null;
 }
 
 export interface Report {

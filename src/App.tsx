@@ -14,6 +14,7 @@ import { FundingSourcePage } from './pages/FundingSourcePage';
 import { FundingMapPage } from './pages/FundingMapPage';
 import { UpdatePage } from './pages/UpdatePage';
 import { FinancesPage } from './pages/FinancesPage';
+import { DataIssuesPage } from './pages/DataIssuesPage';
 
 /**
  * Every screen and its URL. The comments match the screen codes in the prototype.
@@ -51,6 +52,7 @@ export default function App() {
 
             {/* Not on the Mural: spreadsheets upload and forms */}
             <Route path="/update" element={<UpdatePage />} />
+            <Route path="/data-issues" element={<DataIssuesPage />} />
 
             <Route
               path="*"

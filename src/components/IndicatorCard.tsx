@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { GroupResult, Indicator, Split } from '../data/types';
 import { pct, pctText } from '../lib/format';
 import { cumulativeDirect, indicatorLabel, indicatorValue, progressPct, yesNoText } from '../lib/indicators';
+import { followsPeriod, windowText, type Window } from '../lib/period';
 import { Sparkline } from './charts';
 import { ProgressBar, StatusBadge, ValidationBadge } from './ui';
 
@@ -17,6 +18,7 @@ export function IndicatorCard({
   showDisaggregation = false,
   showTrend = false,
   context,
+  window,
   children,
 }: {
   indicator: Indicator;
@@ -24,9 +26,13 @@ export function IndicatorCard({
   showTrend?: boolean;
   /** A line under the title, e.g. which project indicator this counts towards. */
   context?: ReactNode;
+  /** The period chosen in the Period selector, when it's shorter than "since start". */
+  window?: Window | null;
   /** Extra content at the bottom, e.g. the country breakdown. */
   children?: ReactNode;
 }) {
+  // Figures already cut to the period by the page (forPeriod), only labelled here.
+  const inPeriod = !!window && followsPeriod(i);
   const progress = progressPct(i);
   const hasIndirect = i.countsPeople && (i.target.indirect != null || i.achieved.indirect != null);
   const v = (n: number | null) => indicatorValue(i, n);
@@ -40,6 +46,11 @@ export function IndicatorCard({
           </div>
           <h3 className="ind-title">{i.title}</h3>
           {context && <p className="ind-context">{context}</p>}
+          {window && (
+            <p className="ind-context">
+              {inPeriod ? `Achieved in ${windowText(window)}. Targets are for the whole project.` : 'Latest value: this indicator isn’t reported by month.'}
+            </p>
+          )}
         </div>
         <div className="ind-badges">
           {showTrend && <StatusBadge status={i.status} />}
@@ -84,6 +95,9 @@ export function IndicatorCard({
         </div>
       )}
 
+      {inPeriod && showDisaggregation && (i.disaggregation || i.breakdown.length > 0) && (
+        <p className="note">The breakdown below is since the start: it isn’t reported by month.</p>
+      )}
       {showDisaggregation && i.disaggregation && (
         <dl className="disagg">
           {(

@@ -73,7 +73,7 @@ export const validationLabel: Record<ValidationStatus, string> = {
 };
 
 export const periodLabel: Record<Period, string> = {
-  quarter: 'Current quarter',
-  ytd: 'Year to date',
   'since-start': 'Since start',
+  ytd: 'This year',
+  quarter: 'Latest quarter',
 };

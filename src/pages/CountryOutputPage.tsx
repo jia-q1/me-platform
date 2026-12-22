@@ -5,14 +5,16 @@ import { useData } from '../data/useData';
 import { AnalyticsLinks, PhotoGallery } from '../components/blocks';
 import { MapPanel } from '../components/MapPanel';
 import { IndicatorCard } from '../components/IndicatorCard';
-import { Loaded, Note, PageHeader, Panel, ProgressBar, StatTile, StatusBadge } from '../components/ui';
+import { Loaded, Note, PageHeader, Panel, PeriodSelect, ProgressBar, StatTile, StatusBadge } from '../components/ui';
 import { num, usdM } from '../lib/format';
 import { indicatorLabel, onTrackSummary, outputLabel } from '../lib/indicators';
+import { forPeriod, periodWindow, usePeriod } from '../lib/period';
 import { SHOW_ON_TRACK } from '../lib/settings';
 
 export function CountryOutputPage() {
   const { countryId = '', outputId = '' } = useParams();
   const [showDisagg, setShowDisagg] = useState(true);
+  const [period, setPeriod] = usePeriod();
 
   const data = useData(async () => {
     const [country, output, sites] = await Promise.all([getCountry(countryId), getOutput(outputId), listSites({ countryId, outputId })]);
@@ -28,8 +30,10 @@ export function CountryOutputPage() {
       <Loaded state={data} notFound="output for this country">
         {({ country, output, result, sites, project, photos, tools }) => {
           const onTrack = onTrackSummary(result.indicators);
-          const rolledUp = result.indicators.filter((i) => i.projectIndicatorId !== null);
-          const others = result.indicators.filter((i) => i.projectIndicatorId === null);
+          const window = periodWindow(period, project?.reportingPeriod ?? null);
+          const indicators = result.indicators.map((i) => forPeriod(i, window));
+          const rolledUp = indicators.filter((i) => i.projectIndicatorId !== null);
+          const others = indicators.filter((i) => i.projectIndicatorId === null);
           const projectIndicator = (id: string | null) => output.indicators.find((p) => p.id === id);
           return (
             <>
@@ -43,9 +47,12 @@ export function CountryOutputPage() {
                 eyebrow={`${outputLabel(output)} · ${project?.name ?? ''} · ${country.name}`}
                 title={output.title}
                 actions={
-                  <Link className="btn-o" to={`/projects/${output.projectId}/outputs/${output.id}`}>
-                    Same output across all countries
-                  </Link>
+                  <>
+                    <PeriodSelect value={period} onChange={setPeriod} />
+                    <Link className="btn-o" to={`/projects/${output.projectId}/outputs/${output.id}${period === 'since-start' ? '' : `?period=${period}`}`}>
+                      Same output across all countries
+                    </Link>
+                  </>
                 }
               />
 
@@ -109,6 +116,7 @@ export function CountryOutputPage() {
                       indicator={i}
                       showDisaggregation={showDisagg}
                       showTrend
+                      window={window}
                       context={parent && `Counts towards project ${indicatorLabel(parent).toLowerCase()}: ${parent.title}`}
                     />
                   );
@@ -121,7 +129,7 @@ export function CountryOutputPage() {
                   <p className="muted">{country.name}'s own indicators that don't add up to a project KPI.</p>
                   <div className="stack">
                     {others.map((i) => (
-                      <IndicatorCard key={i.id} indicator={i} showDisaggregation={showDisagg} showTrend />
+                      <IndicatorCard key={i.id} indicator={i} showDisaggregation={showDisagg} showTrend window={window} />
                     ))}
                   </div>
                 </>

@@ -1,25 +1,21 @@
-import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { getProject, listCountries, listFundingSources, listOutputs, listPhotos } from '../data/api';
 import { useData } from '../data/useData';
 import { financeDashboardsFor } from '../data/finance';
 import { SHOW_ON_TRACK } from '../lib/settings';
-import type { Period } from '../data/types';
 import { DemographicsPanel, MoneyOverview, OutputRow, PhotoGallery } from '../components/blocks';
 import { MapPanel } from '../components/MapPanel';
-import { Loaded, PageHeader, Panel, PendingButton, PeriodSelect, StatusBadge } from '../components/ui';
+import { Loaded, PageHeader, Panel, PendingButton, StatusBadge } from '../components/ui';
 import { date, monthRange, plural, years } from '../lib/format';
 
 export function ProjectPage() {
   const { projectId = '' } = useParams();
-  const [period, setPeriod] = useState<Period>('quarter');
-
   const data = useData(
     () =>
       Promise.all([getProject(projectId), listOutputs(projectId), listCountries(), listFundingSources(), listPhotos({ projectId })]).then(
         ([project, outputs, countries, funding, photos]) => (project ? { project, outputs, countries, funding, photos } : null),
       ),
-    [projectId, period],
+    [projectId],
   );
 
   return (
@@ -59,7 +55,6 @@ export function ProjectPage() {
                 }
                 actions={
                   <>
-                    <PeriodSelect value={period} onChange={setPeriod} />
                     <PendingButton>Generate quarterly report draft</PendingButton>
                   </>
                 }

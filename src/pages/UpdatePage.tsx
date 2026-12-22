@@ -240,6 +240,11 @@ function SpreadsheetsTab() {
               </table>
             </div>
             <IssueSummary issues={report.issues} />
+            {report.issues.length > 0 && (
+              <p>
+                <Link to="/data-issues">See them by country on Data issues →</Link>
+              </p>
+            )}
           </>
         )}
         {!online && (

@@ -104,7 +104,11 @@ The owner's Miro board ("M&E C3RT") is the same 13 frames as `docs/mural-board.p
 - **Pillar vs output:** the purpose note tracks spending "by country, output and pillar", so pillars are probably a separate thing from outputs. The real pillars aren't known. The sample data reuses the output names as pillars, which is why "Expenditure by pillar" and "Expenditure by output" on the donor page show the same figures. Keep both charts until this is answered.
 
 ## Other to-dos
-Impact Dashboard / Earth Engine layer on the map; approved basemap (UN boundaries); the Period selector doesn't filter data yet; "Generate report draft" buttons are stubs; risk registry beyond the simple risk form; trends and gaps; a "data issues" page and an approval (validation) step, ideas 3 and 4 from the brainstorm.
+Impact Dashboard / Earth Engine layer on the map; approved basemap (UN boundaries); "Generate report draft" buttons are stubs; risk registry beyond the simple risk form; trends and gaps; an approval (validation) step, idea 4 from the brainstorm.
+
+## Period selector and Data issues (Dec 2026)
+- **Period selector** is on the output pages only (project output KPIs tab, country output). The project, country and donor pages show no result figures, so it was removed there. Logic is in `src/lib/period.ts`, and the value is kept in `?period=`. "Since start" (default) shows the data as is. "This year" and "Latest quarter" add up the monthly figures of `number` KPIs over that window. The window ends at this month, or at the project's last month if the project has ended. Targets, percent and yes/no KPIs, and the female/male/youth and other breakdowns aren't by month and stay as they are. The cards say so.
+- **Data issues page** (`/data-issues`, idea 3): the published data's check (`report` from `/status`), grouped by country and by kind of issue, with filters for project, country and kind. The pipeline tags each issue with the `country` and `indicator` of its spreadsheet row (`describe` in `pipeline/run.py`). Older reports don't have these tags, and their issues show under "Project level". It's in the nav only when updates are available (real data).
 
 ## Hosting decision (30 Nov 2026)
 Owner: **stay on Vercel. Everyone sees the same thing (no per-person access). A non-technical person updates the data every few months.** The owner agreed to put the real data online behind the shared password, and to keep that password.

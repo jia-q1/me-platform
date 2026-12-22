@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import sys
 import tomllib
 from datetime import date, datetime
@@ -112,13 +113,18 @@ def main(argv: list[str]) -> int:
 
     errors = sum(i.level == "error" for i in issues)
     warnings = len(issues) - errors
+    by_row = {}
+    for r in rows:
+        m = CELL_ROW.search(r["source"] or "")
+        if m:
+            by_row.setdefault((r["project"], m.group(1)), r)
     (out / "report.json").write_text(json.dumps({
         "generatedAt": datetime.now().isoformat(timespec="seconds"),
         "folder": show(folder),
         "files": files,
         "errors": errors,
         "warnings": warnings,
-        "issues": [{"level": i.level, "project": i.project, "where": i.where, "message": i.message} for i in issues],
+        "issues": [describe(i, by_row) for i in issues],
     }, ensure_ascii=False, indent=1), encoding="utf-8")
 
     if args.compare:
@@ -131,6 +137,26 @@ def main(argv: list[str]) -> int:
     print(f"Tidy table: {show(out / 'tidy.csv')}")
     print(f"For the app: {show(out / 'dataset.json')}  (view it with: npm run dev:data)")
     return 1 if errors else 0
+
+
+CELL_ROW = re.compile(r"![A-Z]+(\d+)$")
+
+
+def describe(issue, by_row: dict) -> dict:
+    """An issue for report.json, with the country and indicator of the spreadsheet row it
+    points to, so the Data issues page can say who needs to fix what.
+    `by_row`: (project, row number) -> a tidy row read from that spreadsheet row."""
+    d = {"level": issue.level, "project": issue.project, "where": issue.where, "message": issue.message,
+         "country": None, "indicator": None}
+    m = CELL_ROW.search(issue.where)
+    if m:
+        row = by_row.get((issue.project, m.group(1)))
+        if row:
+            d["country"] = row["country"] or None
+            code = row["co_indicator_code"] or row["indicator_code"]
+            title = row["co_indicator"] or row["indicator"]
+            d["indicator"] = " ".join(x for x in (code, title) if x) or None
+    return d
 
 
 def write_report(issues, folder: Path, today: date, out: Path) -> None:
