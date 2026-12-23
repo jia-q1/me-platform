@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(Get-NetTCPConnection -LocalPort 5188 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }; \"stopped\")",
+      "Bash(git fetch *)",
+      "PowerShell(Start-Sleep 20; $u = \\(vercel ls me-platform --prod 2>$null | Select-Object -First 1\\).Trim\\(\\); vercel inspect $u --wait 2>&1 | Select-String 'status|target' | ForEach-Object { $_.Line }; $r = Invoke-WebRequest -UseBasicParsing -MaximumRedirection 0 -ErrorAction SilentlyContinue https://me-platform-sooty.vercel.app/finances; \"signed out /finances: $\\($r.StatusCode\\) $\\($r.Headers.Location\\)\"; $js = \\(Invoke-WebRequest -UseBasicParsing https://me-platform-sooty.vercel.app/login\\).StatusCode; \"login page: $js\")",
+      "Bash(npx tsc *)",
+      "Bash(python -)"
+    ]
+  }
+}
