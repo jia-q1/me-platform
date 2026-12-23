@@ -51,6 +51,13 @@ region = "Arab States"
 position = [31.4, 34.4]
 aliases = ["PAPP-Gaza", "PAPP", "Gaza"]
 
+# Venezuela Debris Removal (owner, 23 Dec 2026). Not an RBAS country.
+[countries."Venezuela"]
+iso3 = "VEN"
+region = "Latin America and the Caribbean"
+position = [7.1, -66.2]
+aliases = ["VEN"]
+
 [countries."Somalia"]
 iso3 = "SOM"
 region = "Arab States"

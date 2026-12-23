@@ -265,7 +265,16 @@ def roll_up(own: dict, children: list[dict], recalculate: bool = False) -> dict:
                             for k in total:
                                 total[k] = add(total[k], c["disaggregation"][g][part][k])
                     own["disaggregation"][g][part] = split(total["direct"], total["indirect"])
-    elif own["kind"] == "yes-no":
+    elif own["kind"] == "number" and children and all(c["kind"] == "yes-no" for c in children) \
+            and own["target"]["direct"] is None and own["achieved"]["direct"] is None:
+        # A yes/no indicator whose answers are only on the country rows (Venezuela 1.1.1).
+        own.update(kind="yes-no", unit=None, countsPeople=False, monthly=[], baseline=None,
+                   target=split(), achieved=split(), disaggregation=None, breakdown=[])
+        pick = lambda part: next(((c["yesNo"] or {}).get(part) for c in children if (c["yesNo"] or {}).get(part)), None)
+        answers = [(c["yesNo"] or {}).get("achieved") for c in children]
+        own["yesNo"] = {"baseline": pick("baseline"), "target": pick("target"),
+                        "achieved": ("yes" if all(x == "yes" for x in answers) else "no") if any(answers) else None}
+    if own["kind"] == "yes-no" and own["yesNo"] and children:
         answers = [(c["yesNo"] or {}).get("achieved") for c in children]
         if any(answers):
             own["yesNo"]["achieved"] = "yes" if all(x == "yes" for x in answers) else "no"

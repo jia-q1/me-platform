@@ -195,6 +195,8 @@ def read_tracker(path, project: dict, countries: Countries, today: date):
             continue
         elif country:
             code, title = split_code(rest)
+            if title and title.strip(" -–:").lower() == "total":
+                title = ""  # "Venezuela Total": the country's row, with no wording of its own
             current = Indicator(
                 "country",
                 project_ind.code if project_ind else None,
