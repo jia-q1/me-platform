@@ -9,14 +9,13 @@ import { FINANCE_DASHBOARDS, financeEmbedUrl } from '../data/finance';
 export function FinancesPage() {
   const [params, setParams] = useSearchParams();
   const current = FINANCE_DASHBOARDS.find((d) => d.id === params.get('d')) ?? FINANCE_DASHBOARDS[0];
-  const allOnFirstPage = FINANCE_DASHBOARDS.every((d) => !d.pageName);
 
   return (
     <div className="wrap">
       <PageHeader
         crumbs={[{ label: 'Home', to: '/' }, { label: 'Finances' }]}
         title="Finances"
-        meta="Budget and spending from the finance team's Power BI dashboard (source: Quantum). Figures are by country office, not by output."
+        meta="Budget and spending by country office. Source: BC report (Quantum), used to monitor progress and verify utilization. Financial closure follows the AAA report (actual expenses only)."
       />
       <div className="tabs" role="tablist" aria-label="Dashboard">
         {FINANCE_DASHBOARDS.map((d) => (
@@ -41,7 +40,7 @@ export function FinancesPage() {
             <Link to={`/projects/${current.projectId}`}>See this project's results</Link>
           </>
         )}
-        {allOnFirstPage && ' · Use the page list in the dashboard to open this page.'}
+        {!current.pageName && ` · Choose the ${current.name} page in the dashboard's page list.`}
       </p>
 
       <div className="finance-frame">
