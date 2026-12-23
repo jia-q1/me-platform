@@ -2,7 +2,8 @@ import { Link } from 'react-router';
 import { getPortfolio } from '../data/api';
 import { useData } from '../data/useData';
 import { Loaded, StatTile } from '../components/ui';
-import { date, pct, pctText, usdM } from '../lib/format';
+import { pct, pctText, usdM } from '../lib/format';
+import { FOCAL_POINT } from '../lib/settings';
 
 const VIEWS = [
   {
@@ -79,47 +80,18 @@ export function HomePage() {
                 />
               </div>
 
-              <div className="grid-2">
-                <section className="panel contact">
-                  <div className="avatar" aria-hidden="true">
-                    ◯
+              <section className="panel contact">
+                <div className="avatar" aria-hidden="true">
+                  ◯
+                </div>
+                <div>
+                  <div className="eyebrow">Responsible</div>
+                  <div className="serif contact-name">
+                    {FOCAL_POINT.name}, {FOCAL_POINT.title}
                   </div>
-                  <div>
-                    <div className="eyebrow">Responsible</div>
-                    <div className="serif contact-name">
-                      {p.focalPoint.name}, {p.focalPoint.title}
-                    </div>
-                    <p className="muted">
-                      {p.focalPoint.email ? (
-                        <>
-                          M&amp;E focal point, Crisis Bureau. Contact for data questions, access and corrections:{' '}
-                          <a href={`mailto:${p.focalPoint.email}`}>{p.focalPoint.email}</a>
-                        </>
-                      ) : (
-                        <>
-                          Add the contact person on <Link to="/update?tab=contacts">Update data → Contacts</Link>.
-                        </>
-                      )}
-                    </p>
-                  </div>
-                </section>
-                <section className="panel">
-                  <div className="eyebrow">Next deadlines</div>
-                  {p.deadlines.length === 0 && (
-                    <p className="muted">
-                      No report dates yet. They come from the donors added on <Link to="/update?tab=donors">Update data → Donors</Link>.
-                    </p>
-                  )}
-                  <ul className="deadlines">
-                    {p.deadlines.map((d) => (
-                      <li key={d.label}>
-                        <span>{d.label}</span>
-                        <strong>{date(d.date)}</strong>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              </div>
+                  <p className="muted">Crisis Bureau. Contact for data questions, access and corrections.</p>
+                </div>
+              </section>
             </>
           )}
         </Loaded>

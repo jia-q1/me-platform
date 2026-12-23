@@ -1,12 +1,12 @@
 /**
  * "Update data": bring in new tracker spreadsheets, and add what the spreadsheets don't
- * have (risks, map sites, contacts, photos). Works with `npm run dev:data` only, for now.
+ * have (risks, map sites, donors, photos). Works with `npm run dev:data` only, for now.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { listCountries, listOutputs, listProjects } from '../data/api';
 import { useData } from '../data/useData';
-import type { Country, FundingType, Output, Project, RiskLevel } from '../data/types';
+import type { Country, FundingType, Output, PhotoKind, Project, RiskLevel } from '../data/types';
 import {
   checkFiles,
   deleteItem,
@@ -18,7 +18,6 @@ import {
   photoUrl,
   publishUpload,
   refreshNow,
-  saveContacts,
   saveDonor,
   savePhotoDetails,
   saveRisk,
@@ -40,14 +39,13 @@ import {
 } from '../data/updates';
 import { MapPanel } from '../components/MapPanel';
 import { Badge, Empty, Loaded, Note, PageHeader, Panel, RiskBadge, useToast } from '../components/ui';
-import { date, monthLabel, num, plural } from '../lib/format';
+import { date, monthLabel, num, photoKindLabel, plural } from '../lib/format';
 
 const TABS = [
   { id: 'spreadsheets', label: 'Spreadsheets' },
   { id: 'risks', label: 'Risks' },
   { id: 'sites', label: 'Map sites' },
   { id: 'donors', label: 'Donors' },
-  { id: 'contacts', label: 'Contacts' },
   { id: 'photos', label: 'Photos' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
@@ -72,7 +70,7 @@ export function UpdatePage() {
       <PageHeader
         crumbs={[{ label: 'Home', to: '/' }, { label: 'Update data' }]}
         title="Update data"
-        meta="Bring in the latest project spreadsheets, and add what the spreadsheets don't have: risks, map sites, donors, contacts and photos."
+        meta="Bring in the latest project spreadsheets, and add what the spreadsheets don't have: risks, map sites, donors and photos."
       />
       {!updatesAvailable ? (
         <Panel>
@@ -81,7 +79,7 @@ export function UpdatePage() {
           </p>
           <Note>
             For now, data is updated on the platform team's computer. Once the platform is hosted with UNDP IT's approval, this page will let
-            you upload spreadsheets and add risks, map sites, contacts and photos here.
+            you upload spreadsheets and add risks, map sites, donors and photos here.
           </Note>
         </Panel>
       ) : (
@@ -112,8 +110,6 @@ export function UpdatePage() {
                 <SitesTab ref_={r} manual={manual.data} reload={manual.reload} />
               ) : tab === 'donors' ? (
                 <DonorsTab ref_={r} manual={manual.data} reload={manual.reload} />
-              ) : tab === 'contacts' ? (
-                <ContactsTab ref_={r} manual={manual.data} reload={manual.reload} />
               ) : (
                 <PhotosTab ref_={r} manual={manual.data} reload={manual.reload} />
               )
@@ -326,7 +322,7 @@ function HowToUpdate({ open }: { open: boolean }) {
           <strong>Press Publish.</strong> Everyone sees the new figures straight away. The previous spreadsheets are kept.
         </li>
         <li>
-          <strong>Risks, map sites, contacts and photos</strong> aren't in the spreadsheets: add or edit them in the other tabs above.
+          <strong>Risks, map sites, donors and photos</strong> aren't in the spreadsheets: add or edit them in the other tabs above.
         </li>
       </ol>
       <Note>Something looks wrong after publishing? Upload the previous spreadsheets again and publish them.</Note>
@@ -1146,57 +1142,9 @@ function SitesTab({ ref_, manual, reload }: TabProps) {
   );
 }
 
-// ---- Contacts -------------------------------------------------------------
-
-function ContactsTab({ ref_, manual, reload }: TabProps) {
-  const blank = { name: '', title: '', email: '' };
-  const [portfolio, setPortfolio] = useState(manual.contacts.portfolio ?? { ...blank, title: 'M&E focal point' });
-  const [projects, setProjects] = useState<Manual['contacts']['projects']>(manual.contacts.projects);
-  const { busy, run } = useSaver(reload);
-
-  const row = (value: typeof blank, onChange: (v: typeof blank) => void) => (
-    <>
-      <Field label="Name">
-        <input value={value.name} onChange={(e) => onChange({ ...value, name: e.target.value })} />
-      </Field>
-      <Field label="Role">
-        <input value={value.title} onChange={(e) => onChange({ ...value, title: e.target.value })} placeholder="e.g. M&E focal point" />
-      </Field>
-      <Field label="Email">
-        <input type="email" value={value.email} onChange={(e) => onChange({ ...value, email: e.target.value })} placeholder="name@undp.org" />
-      </Field>
-    </>
-  );
-
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void run(() => saveContacts({ portfolio, projects }), 'Contacts saved.');
-      }}
-    >
-      <Panel title="Platform contact">
-        <Note>Shown on the home page, for questions about the platform and its data.</Note>
-        <div className="form form-3">{row(portfolio, setPortfolio)}</div>
-      </Panel>
-      {ref_.projects.map((p) => (
-        <Panel key={p.id} title={p.name}>
-          <Note>The project's M&amp;E focal point, shown on the project page.</Note>
-          <div className="form form-3">{row(projects[p.id] ?? blank, (v) => setProjects({ ...projects, [p.id]: v }))}</div>
-        </Panel>
-      ))}
-      <div className="form-actions">
-        <button type="submit" className="btn" disabled={busy}>
-          {busy ? 'Saving…' : 'Save contacts'}
-        </button>
-      </div>
-    </form>
-  );
-}
-
 // ---- Photos ---------------------------------------------------------------
 
-const emptyPhoto = { id: undefined as string | undefined, caption: '', countryId: '', projectId: '', date: '' };
+const emptyPhoto = { id: undefined as string | undefined, caption: '', kind: '', countryId: '', projectId: '', date: '' };
 
 function PhotosTab({ ref_, manual, reload }: TabProps) {
   const toast = useToast();
@@ -1219,9 +1167,9 @@ function PhotosTab({ ref_, manual, reload }: TabProps) {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const details = { caption: form.caption, countryId: form.countryId, projectId: form.projectId, date: form.date };
+    const details = { caption: form.caption, kind: form.kind, countryId: form.countryId, projectId: form.projectId, date: form.date };
     if (form.id) {
-      if (await run(() => savePhotoDetails({ id: form.id!, ...details, countryId: details.countryId || null, projectId: details.projectId || null, date: details.date || null }), 'Photo updated.')) clear();
+      if (await run(() => savePhotoDetails({ id: form.id!, ...details, kind: (details.kind || null) as PhotoKind | null, countryId: details.countryId || null, projectId: details.projectId || null, date: details.date || null }), 'Photo updated.')) clear();
       return;
     }
     if (!file) return toast('Choose a photo first.');
@@ -1230,7 +1178,7 @@ function PhotosTab({ ref_, manual, reload }: TabProps) {
   }
   const edit = (p: ManualPhoto) => {
     setFile(null);
-    setForm({ id: p.id, caption: p.caption, countryId: p.countryId ?? '', projectId: p.projectId ?? '', date: p.date ?? '' });
+    setForm({ id: p.id, caption: p.caption, kind: p.kind ?? '', countryId: p.countryId ?? '', projectId: p.projectId ?? '', date: p.date ?? '' });
   };
 
   return (
@@ -1245,6 +1193,16 @@ function PhotosTab({ ref_, manual, reload }: TabProps) {
           {preview && <img src={preview} alt="" className="photo-preview" />}
           <Field label="Caption" wide>
             <input required value={form.caption} onChange={set('caption')} placeholder="What the photo shows, where" />
+          </Field>
+          <Field label="Kind of photo">
+            <select required value={form.kind} onChange={set('kind')}>
+              <option value="">Choose…</option>
+              {Object.entries(photoKindLabel).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
           </Field>
           <Field label="Country">
             <select required value={form.countryId} onChange={(e) => setForm({ ...form, countryId: e.target.value, projectId: '' })}>
@@ -1283,6 +1241,7 @@ function PhotosTab({ ref_, manual, reload }: TabProps) {
                 <figcaption>
                   {p.caption}
                   <span className="muted">
+                    {p.kind && `${photoKindLabel[p.kind]} · `}
                     {countryName(ref_, p.countryId)}
                     {p.projectId && ` · ${projectName(ref_, p.projectId)}`}
                     {p.date && ` · ${date(p.date)}`}

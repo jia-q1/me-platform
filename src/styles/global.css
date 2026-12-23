@@ -1229,6 +1229,11 @@ button.tab.tab-on {
   background: var(--bad-bg);
   color: var(--bad);
 }
+.alert-info {
+  background: var(--undp-tint);
+  color: var(--ink);
+  margin-bottom: 16px;
+}
 .alert .issue-list {
   color: var(--ink);
 }
@@ -1771,4 +1776,22 @@ input[type='file'] {
     transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ---------- Verification (country output page) ---------- */
+.verify-line {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.verify-form {
+  margin-top: 12px;
+}
+.verify-form .checkbox {
+  align-items: flex-start;
+  font-size: 14px;
+}
+.verify-form .checkbox input {
+  margin-top: 2px;
 }

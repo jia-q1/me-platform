@@ -4,7 +4,7 @@ import { useData } from '../data/useData';
 import type { Output, OutputCountryResult, Photo } from '../data/types';
 import { AnalyticsLinks, DemographicsPanel, MoneyOverview, PhotoGallery, RiskList } from '../components/blocks';
 import { MapPanel } from '../components/MapPanel';
-import { Loaded, Note, PageHeader, Panel, PendingButton, ProgressBar, SubmissionBadge, ValidationBadge } from '../components/ui';
+import { Loaded, Note, PageHeader, Panel, PendingButton, ProgressBar, SubmissionBadge, VerificationBadge } from '../components/ui';
 import { pctText, plural, usdM } from '../lib/format';
 import { indicatorLabel, indicatorValue, progressPct, yesNoText } from '../lib/indicators';
 
@@ -201,7 +201,7 @@ function OutputSection({
                     <th>Indicator</th>
                     <th className="num">Achieved / target</th>
                     <th>Progress</th>
-                    <th>Data</th>
+                    <th>Verification</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -226,7 +226,7 @@ function OutputSection({
                           )}
                         </td>
                         <td>
-                          <ValidationBadge status={i.validation} />
+                          <VerificationBadge item={i} />
                         </td>
                       </tr>
                     );

@@ -4,8 +4,8 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import type { DataState } from '../data/useData';
-import type { Period, ResultStatus, RiskLevel, SubmissionStatus, ValidationStatus } from '../data/types';
-import { periodLabel, resultStatusLabel, submissionLabel, validationLabel } from '../lib/format';
+import type { Indicator, Period, ResultStatus, RiskLevel, SubmissionStatus } from '../data/types';
+import { periodLabel, resultStatusLabel, submissionLabel, verificationHelp, verificationLabel } from '../lib/format';
 import { SHOW_ON_TRACK } from '../lib/settings';
 
 // ---------------------------------------------------------------------------
@@ -20,7 +20,6 @@ export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
 
 const resultTone: Record<ResultStatus, Tone> = { 'on-track': 'good', behind: 'warn', 'no-data': 'neutral' };
 const submissionTone: Record<SubmissionStatus, Tone> = { submitted: 'good', late: 'warn', missing: 'bad' };
-const validationTone: Record<ValidationStatus, Tone> = { validated: 'good', awaiting: 'warn', missing: 'bad' };
 const riskTone: Record<RiskLevel, Tone> = { high: 'bad', medium: 'warn', low: 'neutral' };
 
 /** Renders nothing while "on track" is switched off (src/lib/settings.ts). */
@@ -29,9 +28,34 @@ export const StatusBadge = ({ status }: { status: ResultStatus }) =>
 export const SubmissionBadge = ({ status }: { status: SubmissionStatus }) => (
   <Badge tone={submissionTone[status]}>{submissionLabel[status]}</Badge>
 );
-export const ValidationBadge = ({ status }: { status: ValidationStatus }) => (
-  <Badge tone={validationTone[status]}>{validationLabel[status]}</Badge>
-);
+type Verifiable = Pick<Indicator, 'validation' | 'verification' | 'verifiedCountries'>;
+
+/**
+ * How a figure was verified (owner's five levels), set by hand. Until then: "Reported by
+ * country office" (the figure is as the CO typed it), or "No results yet".
+ */
+export function VerificationBadge({ item }: { item: Verifiable }) {
+  const v = item.verification;
+  if (v)
+    return (
+      <span title={[verificationHelp[v.level], v.note].filter(Boolean).join(' ')}>
+        <Badge tone={v.level === 'final' ? 'good' : 'info'}>{verificationLabel[v.level]}</Badge>
+      </span>
+    );
+  if (item.validation === 'missing') return <Badge tone="neutral">No results yet</Badge>;
+  const c = item.verifiedCountries;
+  if (c && c.verified > 0) return <Badge tone="info">Verified in {c.verified} of {c.of} countries</Badge>;
+  return <Badge tone="neutral">Reported by country office</Badge>;
+}
+
+/** For a group of indicators, e.g. one country's row on a project output page. */
+export function VerificationSummary({ items }: { items: Verifiable[] }) {
+  const withResults = items.filter((i) => i.validation !== 'missing');
+  if (withResults.length === 0) return <Badge tone="neutral">No results yet</Badge>;
+  const verified = withResults.filter((i) => i.verification).length;
+  if (verified === 0) return <Badge tone="neutral">Reported by country office</Badge>;
+  return <Badge tone="info">{verified} of {withResults.length} verified</Badge>;
+}
 export const RiskBadge = ({ level }: { level: RiskLevel }) => (
   <Badge tone={riskTone[level]}>{level[0].toUpperCase() + level.slice(1)}</Badge>
 );

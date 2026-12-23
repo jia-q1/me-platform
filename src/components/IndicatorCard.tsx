@@ -5,7 +5,7 @@ import { pct, pctText } from '../lib/format';
 import { cumulativeDirect, indicatorLabel, indicatorValue, progressPct, yesNoText } from '../lib/indicators';
 import { followsPeriod, windowText, type Window } from '../lib/period';
 import { Sparkline } from './charts';
-import { ProgressBar, StatusBadge, ValidationBadge } from './ui';
+import { ProgressBar, StatusBadge, VerificationBadge } from './ui';
 
 /**
  * One indicator: baseline, targets and results, validation state, and optionally the
@@ -42,9 +42,7 @@ export function IndicatorCard({
     <article className="panel indicator">
       <div className="ind-head">
         <div>
-          <div className="eyebrow-sm">
-            {indicatorLabel(i)} · Global framework ref. {i.frameworkRef ?? '—'}
-          </div>
+          <div className="eyebrow-sm">{indicatorLabel(i)}</div>
           <h3 className="ind-title">{i.title}</h3>
           {context && <p className="ind-context">{context}</p>}
           {window && (
@@ -55,7 +53,7 @@ export function IndicatorCard({
         </div>
         <div className="ind-badges">
           {showTrend && <StatusBadge status={i.status} />}
-          <ValidationBadge status={i.validation} />
+          <VerificationBadge item={i} />
         </div>
       </div>
 
@@ -157,9 +155,13 @@ function Figure({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** "1,200 / 1,500 (80%)" for the direct figures of one group. */
+/**
+ * "1,200 / 1,500 (80%)" for the direct figures of one group, or just "1,200" when the
+ * trackers set no target for the group (most don't: they only count female and male).
+ */
 function groupText(g: GroupResult, v: (n: number | null) => string): string {
   const d: Split = g.achieved;
+  if (!g.target.direct) return v(d.direct);
   const p = pct(d.direct, g.target.direct);
   return `${v(d.direct)} / ${v(g.target.direct)}${p != null ? ` (${p}%)` : ''}`;
 }

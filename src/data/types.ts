@@ -25,6 +25,8 @@ export type SubmissionStatus = 'submitted' | 'late' | 'missing';
 
 /** Whether a reported value has been checked by the M&E focal point. */
 export type ValidationStatus = 'validated' | 'awaiting' | 'missing';
+/** Owner's list (23 Dec 2026), weakest to strongest is not implied. */
+export type VerificationLevel = 'evidence' | 'field' | 'remote' | 'tpm' | 'final';
 
 export type RiskLevel = 'high' | 'medium' | 'low';
 
@@ -128,6 +130,13 @@ export interface Indicator {
   monthly: MonthPoint[];
   status: ResultStatus;
   validation: ValidationStatus;
+  /**
+   * How the figure was verified, set by hand on the platform (server/manual.ts). A project KPI has
+   * a level only when all its countries with results share it.
+   */
+  verification?: { id: string | null; level: VerificationLevel; note: string; by: string | null; at: string | null } | null;
+  /** Project KPIs: how many of its countries with results have a verification. */
+  verifiedCountries?: { verified: number; of: number } | null;
   /** Figures corrected on the Data issues page that this indicator uses (a project KPI includes its countries'). */
   corrections?: { label: string; was: number | null; value: number; reason: string }[];
 }
@@ -160,11 +169,15 @@ export interface Contact {
   email: string;
 }
 
+export type PhotoKind = 'field' | 'before-after' | 'geotagged' | 'satellite' | 'aerial' | 'event' | 'people';
+
 /** A photo from the field, added on the "Update data" page. */
 export interface Photo {
   id: Id;
   url: string;
   caption: string;
+  /** Field / progress, before / after, satellite… (see photoKindLabel). Older photos have none. */
+  kind?: PhotoKind | null;
   countryId: Id | null;
   projectId: Id | null;
   /** When it was taken, YYYY-MM-DD. */
@@ -224,6 +237,8 @@ export interface Output {
 export interface Project {
   id: Id;
   name: string;
+  /** For projects without a results tracker yet (server/projects.ts). */
+  note?: string;
   quantumId: string | null;
   startYear: number | null;
   endYear: number | null;

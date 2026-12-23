@@ -6,6 +6,7 @@
  * and the published site (server/online.ts), so both behave the same.
  */
 import { randomUUID } from 'node:crypto';
+import { addPlannedProjects } from './projects.js';
 
 export class HttpError extends Error {
   constructor(
@@ -25,7 +26,7 @@ export interface Contact {
 export interface Manual {
   risks: { id: string; countryId: string; title: string; level: string; owner?: string; mitigation?: string; nextReview?: string }[];
   sites: { id: string; name: string; countryId: string; projectId: string; outputId?: string; lat: number; lng: number; peopleReached: number | null }[];
-  photos: { id: string; file: string; caption: string; countryId: string | null; projectId: string | null; date: string | null }[];
+  photos: { id: string; file: string; caption: string; kind?: PhotoKind | null; countryId: string | null; projectId: string | null; date: string | null }[];
   contacts: { portfolio: Contact | null; projects: Record<string, Contact> };
   /** Donors, typed in by hand: the trackers have no funding data (Dec 2026). */
   donors: Donor[];
@@ -33,6 +34,22 @@ export interface Manual {
   checks: IssueCheck[];
   /** Figures corrected on the Data issues page. The pipeline applies them (pipeline/run.py). */
   corrections: Correction[];
+  /** How a country's figure for an indicator was verified (owner, 23 Dec 2026). */
+  verifications?: Verification[];
+}
+
+/** Levels of verification, from the owner's list. Labels are in src/lib/format.ts verificationLabel. */
+export const VERIFICATION_LEVELS = ['evidence', 'field', 'remote', 'tpm', 'final'] as const;
+export type VerificationLevel = (typeof VERIFICATION_LEVELS)[number];
+
+export interface Verification {
+  id: string;
+  /** The country indicator (dataset Output.byCountry[].indicators[].id). */
+  indicatorId: string;
+  level: VerificationLevel;
+  note: string;
+  by?: string;
+  at: string;
 }
 
 export interface IssueCheck {
@@ -72,8 +89,12 @@ export interface Donor {
   reports: { name: string; due: string; submitted: boolean }[];
 }
 
-export type ItemKind = 'risks' | 'sites' | 'photos' | 'donors' | 'checks' | 'corrections';
-export const ITEM_KINDS = 'risks|sites|photos|donors|checks|corrections';
+/** Kinds of photo (owner, 23 Dec 2026). Labels are in src/lib/format.ts photoKindLabel. */
+export const PHOTO_KINDS = ['field', 'before-after', 'geotagged', 'satellite', 'aerial', 'event', 'people'] as const;
+export type PhotoKind = (typeof PHOTO_KINDS)[number];
+
+export type ItemKind = 'risks' | 'sites' | 'photos' | 'donors' | 'checks' | 'corrections' | 'verifications';
+export const ITEM_KINDS = 'risks|sites|photos|donors|checks|corrections|verifications';
 /** Kinds whose change means the spreadsheets must be read again. */
 export const changesFigures = (kind: ItemKind) => kind === 'corrections';
 
@@ -85,6 +106,7 @@ export const emptyManual = (): Manual => ({
   donors: [],
   checks: [],
   corrections: [],
+  verifications: [],
 });
 
 export const PHOTO_TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
@@ -200,6 +222,14 @@ export function cleanCorrection(b: Record<string, unknown>): Correction {
   };
 }
 
+export function cleanVerification(b: Record<string, unknown>): Verification {
+  const indicatorId = text(b.indicatorId, 120);
+  const level = VERIFICATION_LEVELS.find((l) => l === b.level);
+  if (!indicatorId) throw new HttpError(400, 'Which indicator?');
+  if (!level) throw new HttpError(400, 'Choose how the figure was verified.');
+  return { id: text(b.id, 40) || newId(), indicatorId, level, note: text(b.note, 500), by: optText(b.by, 120), at: now() };
+}
+
 function cleanContact(b: unknown): Contact | null {
   const c = (b ?? {}) as Record<string, unknown>;
   const contact = { name: text(c.name, 120), title: text(c.title, 120), email: text(c.email, 160) };
@@ -220,7 +250,8 @@ export function cleanContacts(b: Record<string, unknown>): Manual['contacts'] {
 }
 
 export function photoDetails(b: Record<string, unknown>) {
-  return { caption: text(b.caption, 300), countryId: text(b.countryId, 80) || null, projectId: text(b.projectId, 80) || null, date: text(b.date, 10) || null };
+  const kind = PHOTO_KINDS.find((k) => k === b.kind) ?? null;
+  return { caption: text(b.caption, 300), kind, countryId: text(b.countryId, 80) || null, projectId: text(b.projectId, 80) || null, date: text(b.date, 10) || null };
 }
 
 /** The file extension of an uploaded photo, or an error if it isn't an image we accept. */
@@ -235,6 +266,7 @@ export function photoExt(name: unknown): string {
  * Returns the saved item and, for a deleted photo, its file so the caller can remove it.
  */
 export function applyItem(m: Manual, kind: ItemKind, method: string, id: string | undefined, b: Record<string, unknown>) {
+  m.verifications ??= [];
   const list = m[kind] as { id: string; file?: string }[];
   if (method === 'DELETE' && id) {
     const i = list.findIndex((x) => x.id === id);
@@ -254,6 +286,10 @@ export function applyItem(m: Manual, kind: ItemKind, method: string, id: string 
     const c = cleanCorrection(b);
     // One correction per cell: correcting it again replaces the earlier one.
     saved = { ...c, id: m.corrections.find((x) => x.project === c.project && x.cell === c.cell)?.id ?? c.id };
+  } else if (kind === 'verifications') {
+    const v = cleanVerification(b);
+    // One per country indicator: setting it again replaces the earlier one.
+    saved = { ...v, id: m.verifications!.find((x) => x.indicatorId === v.indicatorId)?.id ?? v.id };
   } else {
     const existing = m.photos.find((x) => x.id === text(b.id, 40));
     if (!existing) throw new HttpError(404, 'Photo not found.');
@@ -267,13 +303,38 @@ export function applyItem(m: Manual, kind: ItemKind, method: string, id: string 
 
 /** The pipeline's dataset, plus what people added through the forms. */
 export function mergeManual(ds: Record<string, any>, m: Manual, photoBase: string) {
+  addPlannedProjects(ds);
   for (const c of ds.countries ?? []) c.risks = m.risks.filter((r) => r.countryId === c.id);
   for (const p of ds.projects ?? []) p.focalPoint = m.contacts.projects[p.id] ?? null;
   if (m.contacts.portfolio && ds.portfolio) ds.portfolio.focalPoint = m.contacts.portfolio;
   ds.sites = m.sites;
   ds.photos = m.photos.map(({ file, ...p }) => ({ ...p, url: `${photoBase}${file}` }));
   if (m.donors.length > 0) mergeDonors(ds, m.donors);
+  mergeVerifications(ds, m.verifications ?? []);
   return ds;
+}
+
+/**
+ * Each country indicator gets its verification. A project KPI shows a level only when all
+ * its countries with results share it; otherwise it says how many are verified.
+ */
+function mergeVerifications(ds: Record<string, any>, verifications: Verification[]) {
+  const byId = new Map(verifications.map((v) => [v.indicatorId, v]));
+  for (const o of ds.outputs ?? []) {
+    for (const c of o.byCountry ?? []) {
+      for (const i of c.indicators ?? []) {
+        const v = byId.get(i.id);
+        i.verification = v ? { id: v.id, level: v.level, note: v.note, by: v.by ?? null, at: v.at } : null;
+      }
+    }
+    for (const k of o.indicators ?? []) {
+      const children = (o.byCountry ?? []).flatMap((c: any) => (c.indicators ?? []).filter((i: any) => i.projectIndicatorId === k.id && i.validation !== 'missing'));
+      const levels = children.map((i: any) => i.verification?.level ?? null);
+      const verified = levels.filter(Boolean).length;
+      k.verification = verified > 0 && verified === levels.length && new Set(levels).size === 1 ? { id: null, level: levels[0], note: '', by: null, at: null } : null;
+      k.verifiedCountries = children.length > 0 ? { verified, of: children.length } : null;
+    }
+  }
 }
 
 /** A report's status on the funding pages: due = within the next 30 days. */

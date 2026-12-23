@@ -18,6 +18,7 @@
  * components.
  */
 import * as mock from './mock';
+import { guessUnit } from '../lib/indicators';
 import type {
   AnalyticsTool,
   Country,
@@ -75,7 +76,7 @@ function store(): Promise<Dataset> {
     SOURCE === 'file'
       ? fetch(LOCAL_DATA_URL).then(async (res) => {
           if (!res.ok) throw new Error('No local data found. Run `npm run data` first, then restart `npm run dev:data`.');
-          return (await res.json()) as Dataset;
+          return withUnits((await res.json()) as Dataset);
         })
       : fetch(ONLINE_DATA_URL, { cache: 'no-store' }).then(async (res) => {
           const isJson = (res.headers.get('content-type') ?? '').includes('json');
@@ -85,9 +86,18 @@ function store(): Promise<Dataset> {
           }
           if (!res.ok) throw new Error(`Couldn't load the data (${res.status}). Try again in a moment.`);
           showingSample = false;
-          return (await res.json()) as Dataset;
+          return withUnits((await res.json()) as Dataset);
         });
   return fileData;
+}
+
+/** Fills in the unit of each real indicator where the title doesn't give one (guessUnit). */
+function withUnits(ds: Dataset): Dataset {
+  for (const o of ds.outputs) {
+    for (const i of o.indicators) i.unit = guessUnit(i);
+    for (const c of o.byCountry) for (const i of c.indicators) i.unit = guessUnit(i);
+  }
+  return ds;
 }
 
 /** After an update or a form save: load the data again on the next request. */

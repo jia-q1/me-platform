@@ -3,7 +3,7 @@ import { getOutput, getProject, listCountries } from '../data/api';
 import { useData } from '../data/useData';
 import type { Country, CountryIndicator } from '../data/types';
 import { IndicatorCard } from '../components/IndicatorCard';
-import { Empty, Loaded, PageHeader, PeriodSelect, StatusBadge, TabLinks, ValidationBadge } from '../components/ui';
+import { Empty, Loaded, PageHeader, PeriodSelect, StatusBadge, TabLinks, VerificationSummary } from '../components/ui';
 import { num, usdM } from '../lib/format';
 import { indicatorLabel, indicatorValue, onTrackSummary, outputLabel, yesNoText } from '../lib/indicators';
 import { forPeriod, periodWindow, usePeriod } from '../lib/period';
@@ -125,7 +125,7 @@ export function ProjectOutputPage({ tab }: { tab: Tab }) {
                           <th className="num">{SHOW_ON_TRACK ? 'Indicators on track' : 'Indicators'}</th>
                           {hasMoney && <th className="num">Spent / budget</th>}
                           {SHOW_ON_TRACK && <th>Status</th>}
-                          <th>Data</th>
+                          <th>Verification</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -146,7 +146,7 @@ export function ProjectOutputPage({ tab }: { tab: Tab }) {
                               </td>
                             )}
                             <td>
-                              <ValidationBadge status={r.validation} />
+                              <VerificationSummary items={r.indicators} />
                             </td>
                           </tr>
                         ))}

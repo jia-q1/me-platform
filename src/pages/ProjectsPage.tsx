@@ -6,7 +6,7 @@ import { BudgetBars } from '../components/charts';
 import { MapPanel } from '../components/MapPanel';
 import { ViewToggle } from '../components/ViewToggle';
 import { FilterBar, Loaded, Note, PageHeader, Panel, SearchField, SelectField, StatusBadge } from '../components/ui';
-import { monthRange, pct, pctText, usdM, years } from '../lib/format';
+import { monthRange, pct, pctText, plural, usdM, years } from '../lib/format';
 import { SHOW_ON_TRACK } from '../lib/settings';
 
 export function ProjectsPage() {
@@ -30,7 +30,7 @@ export function ProjectsPage() {
       <PageHeader
         crumbs={[{ label: 'Home', to: '/' }, { label: 'Projects' }]}
         title="M&E by project"
-        meta="Every project in the portfolio, with its countries and results. Projects come from the results tracker spreadsheets."
+        meta="Every project in the portfolio, with its countries, budget and results."
         actions={<ViewToggle value={view} onChange={(v) => set('view', v)} />}
       />
       <Loaded state={data}>
@@ -90,31 +90,22 @@ export function ProjectsPage() {
                       <span className="card-top">
                         <span className="eyebrow-sm">
                           {p.quantumId ? `Quantum ID ${p.quantumId} · ` : ''}
-                          {p.countryIds.length} countries
+                          {plural(p.countryIds.length, 'country', 'countries')}
                         </span>
                         <StatusBadge status={p.status} />
                       </span>
                       <span className="tile-title serif">{p.name}</span>
-                      {hasMoney ? (
-                        <>
-                          <span className="kv">
-                            <span>Budget (USD)</span>
-                            <strong>{usdM(p.budget)}</strong>
-                          </span>
-                          <span className="kv">
-                            <span>Delivery</span>
-                            <strong>{pctText(pct(p.expenditure, p.budget))}</strong>
-                          </span>
-                        </>
-                      ) : (
-                        <span className="kv">
-                          <span>Outputs</span>
-                          <strong>{p.outputIds.length}</strong>
-                        </span>
-                      )}
+                      <span className="kv">
+                        <span>Budget (USD)</span>
+                        <strong>{usdM(p.budget)}</strong>
+                      </span>
+                      <span className="kv">
+                        <span>Utilization</span>
+                        <strong>{pctText(pct(p.expenditure, p.budget))}</strong>
+                      </span>
                       <span className="kv">
                         <span>Results tracked</span>
-                        <strong>{p.reportingPeriod ? monthRange(p.reportingPeriod) : years(p.startYear, p.endYear)}</strong>
+                        <strong>{p.reportingPeriod ? monthRange(p.reportingPeriod) : p.outputIds.length === 0 ? 'No tracker yet' : years(p.startYear, p.endYear)}</strong>
                       </span>
                     </Link>
                   ))}

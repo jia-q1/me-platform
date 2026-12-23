@@ -59,6 +59,7 @@ export function ProjectPage() {
                   </>
                 }
               />
+              {project.note && <div className="alert alert-info">{project.note} Outputs and indicators will show once its results spreadsheet is added.</div>}
               {project.countryIds.length > 0 && (
                 <div className="chips chips-row">
                   <span className="muted">Countries:</span>
@@ -118,7 +119,7 @@ export function ProjectPage() {
 
               <h2 className="serif section-title">Outputs</h2>
               {outputs.length === 0 ? (
-                <div className="empty">No outputs defined for this project yet.</div>
+                <div className="empty">{project.note ? 'No results tracker for this project yet.' : 'No outputs defined for this project yet.'}</div>
               ) : (
                 <div className="stack">
                   {outputs.map((o) => (

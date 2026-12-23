@@ -29,9 +29,9 @@ export interface FinanceDashboard {
 // REVIVE I and PAPP DM: pages matched by the order the owner sent the addresses.
 export const FINANCE_DASHBOARDS: FinanceDashboard[] = [
   { id: 'revive-1', name: 'REVIVE I', description: 'REVIVE 1', projectId: 'revive-1', pageName: '258a98061ce192545614' },
-  { id: 'papp-dm', name: 'PAPP DM', description: 'PAPP DM', projectId: null, pageName: 'f857bc0fa6a38002894e' },
+  { id: 'papp-dm', name: 'PAPP DM', description: 'PAPP-Gaza Debris Removal', projectId: 'papp-gaza-debris', pageName: 'f857bc0fa6a38002894e' },
   { id: 'revive-2', name: 'REVIVE II', description: 'REVIVE 2', projectId: 'revive-2', pageName: '600fa1d5d63505a6dabb' },
-  { id: 'ven', name: 'Venezuela', description: 'Venezuela (VEN)', projectId: null, pageName: 'c43a62ae3abaaa10239b' },
+  { id: 'ven', name: 'Venezuela', description: 'Venezuela Debris Removal (VEN)', projectId: 'venezuela-debris', pageName: 'c43a62ae3abaaa10239b' },
   { id: 'jsb-hdp-2026', name: 'JSB HDP 2026', description: 'JSB Global Project, country offices', projectId: 'jsb', pageName: '93bf63d5655000b30c6d' },
   { id: 'jsb-hdp-2026-hq', name: 'JSB HDP 2026 HQ', description: 'JSB Global Project, headquarters', projectId: 'jsb', pageName: 'c37ef428a8b04a97dbe3' },
 ];

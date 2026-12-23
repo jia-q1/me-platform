@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { AnalyticsTool, Demographics, Indicator, Photo, ResultStatus, Risk } from '../data/types';
-import { date, num, pct, pctText, usdM } from '../lib/format';
+import { date, num, pct, pctText, photoKindLabel, usdM } from '../lib/format';
 import { onTrackSummary } from '../lib/indicators';
 import { SHOW_ON_TRACK } from '../lib/settings';
 import { Note, Panel, ProgressBar, RiskBadge, StatTile, StatusBadge } from './ui';
@@ -145,7 +145,7 @@ export function PhotoGallery({ photos, caption }: { photos: Photo[]; caption?: (
             </a>
             <figcaption>
               {p.caption}
-              <span className="muted">{[caption?.(p), p.date && date(p.date)].filter(Boolean).join(' · ')}</span>
+              <span className="muted">{[p.kind && photoKindLabel[p.kind], caption?.(p), p.date && date(p.date)].filter(Boolean).join(' · ')}</span>
             </figcaption>
           </figure>
         ))}

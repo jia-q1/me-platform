@@ -45,3 +45,19 @@ export function outputLabel(o: Pick<Output, 'number' | 'title'>): string {
 export function indicatorLabel(i: Pick<Indicator, 'code'>): string {
   return i.code ? `Indicator ${i.code}` : 'Indicator';
 }
+
+/**
+ * The unit to show after a figure, when the pipeline didn't find one in the title
+ * (owner, 23 Dec 2026: "people, units, tonnes, etc."). People counts say "people" (or
+ * "households"), other counts "units". Volumes and areas without a unit in their title
+ * stay without one: tonnes or m³ can't be guessed.
+ */
+export function guessUnit(i: Pick<Indicator, 'kind' | 'unit' | 'title' | 'countsPeople'>): string | null {
+  if (i.unit || i.kind !== 'number') return i.unit;
+  // Activity rows quote the indicator after "Indicator 1.1": use that part.
+  const t = (i.title.split(/\bindicator\s+[\d.]+\s*/i).pop() ?? i.title).toLowerCase();
+  if (/\bhouseholds?\b/.test(t) && !/\bpeople|individuals?\b/.test(t)) return 'households';
+  if (i.countsPeople) return 'people';
+  if (/^\s*(number|no\.|#)\b/.test(t) || /\bnumber of\b/.test(t)) return 'units';
+  return null;
+}

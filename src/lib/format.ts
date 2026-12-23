@@ -1,4 +1,4 @@
-import type { Period, ResultStatus, SubmissionStatus, ValidationStatus } from '../data/types';
+import type { Period, PhotoKind, ResultStatus, SubmissionStatus, ValidationStatus, VerificationLevel } from '../data/types';
 
 /** Shown wherever a value is missing (null). */
 export const EMPTY = '—';
@@ -77,4 +77,31 @@ export const periodLabel: Record<Period, string> = {
   'since-start': 'Since start',
   ytd: 'This year',
   quarter: 'Latest quarter',
+};
+
+export const photoKindLabel: Record<PhotoKind, string> = {
+  field: 'Field / progress',
+  'before-after': 'Before / after',
+  geotagged: 'Geotagged',
+  satellite: 'Satellite image',
+  aerial: 'Drone / aerial',
+  event: 'Event / training',
+  people: 'People / human interest',
+};
+
+/** How a figure was verified (owner, 23 Dec 2026). Set by hand on the country output page. */
+export const verificationLabel: Record<VerificationLevel, string> = {
+  evidence: 'Evidence on file',
+  field: 'Field-verified (UNDP)',
+  remote: 'Remotely verified',
+  tpm: 'TPM verified',
+  final: 'Final / reported',
+};
+
+export const verificationHelp: Record<VerificationLevel, string> = {
+  evidence: 'A means of verification is on file, such as a distribution list, completion certificate, attendance sheet or photos.',
+  field: 'Confirmed through a UNDP monitoring visit or spot check.',
+  remote: 'Confirmed through geotagged photos, GPS-stamped KoBo or ODK forms, or satellite imagery. Useful where access is limited.',
+  tpm: 'Confirmed by the third-party monitor.',
+  final: 'Locked: the figure has gone into a donor report or the ROAR (Results-Oriented Annual Report).',
 };

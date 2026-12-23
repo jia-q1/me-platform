@@ -6,7 +6,7 @@
  * nothing to save to, so the page says so instead.
  */
 import { isLocalRealData, isOnline, reloadData } from './api';
-import type { Contact, FundingType, RiskLevel, Site } from './types';
+import type { Contact, FundingType, PhotoKind, RiskLevel, Site, VerificationLevel } from './types';
 
 export const updatesAvailable = isLocalRealData || isOnline;
 /** On the published site: no automatic updates from a folder, only uploads. */
@@ -104,6 +104,7 @@ export interface ManualPhoto {
   id: string;
   file: string;
   caption: string;
+  kind?: PhotoKind | null;
   countryId: string | null;
   projectId: string | null;
   date: string | null;
@@ -209,7 +210,19 @@ export const saveCheck = (c: { key: string; note: string; by?: string }) => call
 /** Saving or removing a correction reads the spreadsheets again, so it takes a few seconds. */
 export const saveCorrection = (c: Omit<ManualCorrection, 'id' | 'at'>) =>
   call<ManualCorrection>(`${BASE}/manual/corrections`, { method: 'PUT', body: c }).then(changed);
-export const deleteItem = (kind: 'risks' | 'sites' | 'photos' | 'donors' | 'checks' | 'corrections', id: string) => call(`${BASE}/manual/${kind}/${id}`, { method: 'DELETE' }).then(changed);
+export interface ManualVerification {
+  id: string;
+  indicatorId: string;
+  level: VerificationLevel;
+  note: string;
+  by?: string;
+  at: string;
+}
+/** How a country's figure was verified (owner's five levels). One per country indicator. */
+export const saveVerification = (v: { indicatorId: string; level: VerificationLevel; note: string; by?: string }) =>
+  call<ManualVerification>(`${BASE}/manual/verifications`, { method: 'PUT', body: v }).then(changed);
+
+export const deleteItem = (kind: 'risks' | 'sites' | 'photos' | 'donors' | 'checks' | 'corrections' | 'verifications', id: string) => call(`${BASE}/manual/${kind}/${id}`, { method: 'DELETE' }).then(changed);
 export const saveContacts = (c: Manual['contacts']) => call<Manual['contacts']>(`${BASE}/contacts`, { method: 'PUT', body: c }).then(changed);
 
 /**
@@ -232,7 +245,7 @@ async function shrink(file: File): Promise<{ name: string; data: string }> {
   }
 }
 
-export async function uploadPhoto(file: File, details: { caption: string; countryId: string; projectId: string; date: string }) {
+export async function uploadPhoto(file: File, details: { caption: string; kind: string; countryId: string; projectId: string; date: string }) {
   const photo = await shrink(file);
   if (isOnline && photo.data.length > MAX_UPLOAD) throw new Error('This photo is too large. Use a smaller version.');
   return call<ManualPhoto>(`${BASE}/photos`, { method: 'POST', body: { ...photo, ...details } }).then(changed);
