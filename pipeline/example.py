@@ -9,6 +9,7 @@ example's Read me tab (EXAMPLE_TAB).
 """
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import re
 import sys
@@ -22,6 +23,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from cleaning import Countries, tidy_text  # noqa: E402
+from quarterly import read_quarterly  # noqa: E402
 from reader import EXAMPLE_TAB, read_tracker  # noqa: E402
 
 CONFIG = Path(__file__).resolve().parent / "config"
@@ -90,6 +92,10 @@ def typed_cells(wb, sheet: str, cell: str, seen: set | None = None) -> set[tuple
 def make_example(project_id: str, src: Path, dst: Path) -> None:
     projects = tomllib.loads((CONFIG / "projects.toml").read_text("utf-8"))["project"]
     project = next(p for p in projects if p["id"] == project_id)
+    if project.get("format") == "quarterly":
+        # A tab of another project's file: make the example of that whole file.
+        project = next(p for p in projects if p.get("format") != "quarterly" and p["file"] == project["file"])
+        project_id = project["id"]
     countries = Countries(tomllib.loads((CONFIG / "countries.toml").read_text("utf-8")))
     fixes = tomllib.loads((CONFIG / "corrections.toml").read_text("utf-8")).get("label", [])
     project["label_fixes"] = {c["cell"]: c for c in fixes if c["project"] == project_id}
@@ -111,6 +117,17 @@ def make_example(project_id: str, src: Path, dst: Path) -> None:
                 wb[sheet][cell].value = fake(float(r["value"]), f"{sheet}!{cell}")
     for ws, cell in targets:
         wb[ws][cell].value = fake(float(wb[ws][cell].value), f"{ws}!{cell}")
+
+    # Other projects read from this file (PAPP-Gaza: a quarterly tab of REVIVE 1).
+    for other in projects:
+        if other["id"] != project_id and other.get("format") == "quarterly" and fnmatch.fnmatch(src.name.lower(), other["file"].lower()):
+            q_rows, _, _ = read_quarterly(src, other, countries, date.today())
+            tab = next((t for t in wb.sheetnames if tidy_text(t.replace("_", " ")).lower() == tidy_text(other["sheet"]).lower()), None)
+            for r in q_rows:
+                cell = (r["source"] or "").split("!")[-1]
+                v = wb[tab][cell].value if tab else None
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and v:
+                    wb[tab][cell].value = fake(float(v), f"{tab}!{cell}")
 
     readme = wb.create_sheet(EXAMPLE_TAB, 0)
     readme.column_dimensions["A"].width = 130

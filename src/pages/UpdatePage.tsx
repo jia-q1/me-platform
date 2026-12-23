@@ -227,14 +227,16 @@ function SpreadsheetsTab() {
                   </tr>
                 </thead>
                 <tbody>
-                  {report.files.map((f) => (
+                  {report.files.map((f, n) => (
                     <tr key={f.projectId}>
                       <td>{f.project}</td>
                       <td>{f.file ?? <span className="text-bad">Missing: {f.message}</span>}</td>
                       {!online && <td>{f.modified ? when(f.modified) : '—'}</td>}
                       <td className="num">{num(f.figures)}</td>
                       <td>
-                        {f.file && (
+                        {f.file && report.files.findIndex((x) => x.file === f.file) < n ? (
+                          <span className="muted">In the {report.files.find((x) => x.file === f.file)?.project} spreadsheet</span>
+                        ) : f.file && (
                           <span className="file-links">
                             <a href={downloadUrl(f.projectId)} download title={`Download ${f.file}, with the figures in the platform now`}>
                               Download

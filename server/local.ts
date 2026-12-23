@@ -316,7 +316,8 @@ export function localData(env: Env): Plugin {
         const currentFiles = (await readdir(current).catch(() => [] as string[])).filter(isTrackerName);
         const kept: { project: string; projectId: string; file: string }[] = [];
         for (const p of projects) {
-          if (uploaded.some((u) => u.projectId === p.id)) continue;
+          // Also skip projects read from an uploaded file (PAPP-Gaza is a tab of the REVIVE 1 file).
+          if (uploaded.some((u) => u.projectId === p.id || globMatches(p.file, u.file))) continue;
           const f = currentFiles.find((n) => globMatches(p.file, n));
           if (!f) continue;
           await copyFile(path.join(current, f), path.join(inDir, f));

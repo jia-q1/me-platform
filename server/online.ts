@@ -187,7 +187,9 @@ export function createHandler(store: Store, runPipeline: RunPipeline) {
   /** A published spreadsheet to download: the real one, or the example made from it. */
   async function download(kind: 'download' | 'example', projectId: string, request: Request): Promise<Response> {
     const state = await loadState();
-    const f = state?.files.find((x) => x.projectId === projectId);
+    // A project read from another project's file (PAPP-Gaza: a tab of the REVIVE 1 file) uses that file.
+    const fileName = (state?.report?.files as { projectId?: string; file?: string }[] | undefined)?.find((x) => x.projectId === projectId)?.file;
+    const f = state?.files.find((x) => x.projectId === projectId) ?? state?.files.find((x) => x.file === fileName);
     if (!state || !f) return json(404, { error: "There's no published spreadsheet for this project yet." });
     if (kind === 'download') {
       const b = await store.get(f.path);

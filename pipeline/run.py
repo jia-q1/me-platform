@@ -32,6 +32,7 @@ from pathlib import Path
 from build import build
 from checks import run_checks
 from cleaning import Countries
+from quarterly import read_quarterly
 from reader import COLUMNS, read_tracker
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -122,7 +123,8 @@ def main(argv: list[str]) -> int:
             print(f"  {p['name']}: {msg}")
             files.append({"project": p["name"], "projectId": p["id"], "file": None, "figures": 0, "message": msg})
             continue
-        p_rows, p_issues, months[p["name"]] = read_tracker(matches[0], p, countries, today)
+        reader = read_quarterly if p.get("format") == "quarterly" else read_tracker
+        p_rows, p_issues, months[p["name"]] = reader(matches[0], p, countries, today)
         rows += p_rows
         issues += p_issues
         files.append({

@@ -16,6 +16,8 @@ export interface PlannedProject {
 }
 
 export const PLANNED_PROJECTS: PlannedProject[] = [
+  // Read from the REVIVE 1 tracker's PAPP_DM tab since 23 Dec 2026: this entry only shows until
+  // spreadsheets are published again with that change, then it's skipped.
   { id: 'papp-gaza-debris', name: 'PAPP-Gaza Debris Removal', countryIds: ['papp-gaza'], note: 'No results tracker yet.' },
   { id: 'venezuela-debris', name: 'Venezuela Debris Removal', countryIds: ['venezuela'], note: 'No results tracker yet.' },
   {

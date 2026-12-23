@@ -1,4 +1,4 @@
-# One entry per project tracker workbook.
+# One entry per project tracker workbook (or tab, for format = "quarterly").
 #
 #   file         The workbook's file name. A * matches anything, so the name can change a
 #                little (e.g. "v2" added at the end) without editing this file.
@@ -32,6 +32,19 @@ file = "Master Monitoring - Progress tracking*.xlsx"
 sheet = "Master Results Tracker"
 first_month = "2025-06"   # June 2025 to June 2026
 uncoded_rows = "breakdown"
+
+# Owner, 23 Dec 2026: PAPP-Gaza Debris Removal's results are on the "PAPP_DM" tab of the
+# REVIVE 1 tracker: one row per indicator, results by quarter (pipeline/quarterly.py).
+# It must come after REVIVE 1: an uploaded file goes to the first project it matches.
+[[project]]
+id = "papp-gaza-debris"
+name = "PAPP-Gaza Debris Removal"
+file = "Master Monitoring - Progress tracking*.xlsx"
+sheet = "PAPP DM"
+format = "quarterly"
+country = "PAPP (Gaza)"
+output = "Results"  # the tab has no outputs
+totals = "recalculate"
 
 [[project]]
 id = "revive-2"
