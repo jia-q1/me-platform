@@ -13,4 +13,4 @@ export const SHOW_ON_TRACK = false;
  * The person responsible for the platform, shown on the home page (owner, 23 Dec 2026).
  * Contacts aren't entered on the platform any more.
  */
-export const FOCAL_POINT = { name: 'Joelle-Seme Park', title: 'M&E focal point' };
+export const FOCAL_POINT = { name: 'Joelle Seme Park', title: 'M&E focal point' };
